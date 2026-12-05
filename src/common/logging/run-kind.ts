@@ -15,6 +15,7 @@ export const RunKind = {
   MplusSeason: 'mplus-season',
   RaidCatalogue: 'raid-catalogue',
   RaidRankings: 'raid-rankings',
+  News: 'news',
   Snapshot: 'snapshot',
   SeasonRewards: 'season-rewards',
   Transition: 'transition',

@@ -13,6 +13,7 @@ import { ProfileModule } from './profile/profile.module.js';
 import { ArchiveModule } from './archive/archive.module.js';
 import { MplusSeasonModule } from './mplus-season/mplus-season.module.js';
 import { RaidModule } from './raid/raid.module.js';
+import { NewsModule } from './news/news.module.js';
 import { MplusModule } from './mplus/mplus.module.js';
 import { MplusArchiveModule } from './mplus-archive/mplus-archive.module.js';
 import { RepresentationModule } from './representation/representation.module.js';
@@ -38,6 +39,7 @@ import { AdminModule } from './admin/admin.module.js';
     MplusModule,
     MplusArchiveModule,
     RaidModule,
+    NewsModule,
     SyncModule,
     HealthModule,
     AdminModule,

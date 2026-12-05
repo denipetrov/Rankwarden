@@ -22,6 +22,7 @@ database directly, and can push corrections back through two sync endpoints.
 | Mythic+ history | Raider.io | The top 2,000 runs per region of every finished season since Legion                                  | Once per season       |
 | Raids          | Raider.io | Every raid since Legion with its bosses, and the top 100 guilds per raid, region and difficulty        | Hourly while open     |
 | Raid bosses    | Raider.io | Every boss of every raid (`bosses`), and the first 50 guilds to kill each, per region and difficulty | Hourly while open     |
+| News           | Blizzard forums | The latest 500 Blizzard posts from the Blue Tracker (title, link, author, category, date), not their text | Every 3 hours, when nothing else runs |
 
 When a new season starts, the previous one is removed from the live collections, region by
 region, but only after it has been archived. During the gap between two seasons the
@@ -101,7 +102,7 @@ an address change upstream can be fixed without a new release. Production values
 
 ## The data
 
-All data lives in one MongoDB database, `rankwarden`, in 27 collections:
+All data lives in one MongoDB database, `rankwarden`, in 28 collections:
 
 | Group             | Collections                                                                                   |
 | ----------------- | --------------------------------------------------------------------------------------------- |
@@ -111,6 +112,7 @@ All data lives in one MongoDB database, `rankwarden`, in 27 collections:
 | Mythic+, seasons  | `mplus_seasons`, `mplus_dungeons`, `mplus_season_state`, `mplus_season_transitions`           |
 | Mythic+, history  | `mplus_archive_runs`, `mplus_archive_characters`                                              |
 | Raids             | `raids`, `guilds`, `bosses`                                                                    |
+| News              | `forum_posts`                                                                                 |
 | Internal          | `quota_windows`, `hidden_entries`                                                             |
 
 A few things to know before reading it:
@@ -136,6 +138,9 @@ A few things to know before reading it:
   `hidden` (indexed): `false` unless the player or guild was hidden through `POST /hidden`.
   A hidden player stays hidden in later seasons too. Filter on `{ hidden: false }`. The
   `*_ratings` rows do not carry it: check the character before showing a row.
+- **News is a listing, newest first by `id`.** `forum_posts` holds the latest 500 Blue
+  Tracker posts; `url` is relative to `https://us.forums.blizzard.com/en/wow`. Fetch a
+  post's text from the forum when it is opened (`/posts/<id>.json`).
 
 The field-by-field description of every collection is in [`SKILLS.md`](SKILLS.md) §5.
 

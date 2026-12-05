@@ -35,6 +35,7 @@ import { GUILDS_INDEXES, RAIDS_INDEXES, BOSSES_INDEXES } from '../../raid/raid.i
 import { SPEC_REPRESENTATION_INDEXES } from '../../representation/representation.indexes.js';
 import { SEASON_STATE_INDEXES, SEASON_TRANSITIONS_INDEXES } from '../../season/season.indexes.js';
 import { HIDDEN_ENTRIES_INDEXES } from '../../hidden/hidden.indexes.js';
+import { FORUM_POSTS_INDEXES } from '../../news/news.indexes.js';
 import {
   ARCHIVE_BRACKETS_COLLECTION,
   ARCHIVE_ENTRIES_COLLECTION,
@@ -54,6 +55,7 @@ import {
   MPLUS_SPEC_REPRESENTATION_COLLECTION,
   QUOTA_WINDOWS_COLLECTION,
   HIDDEN_ENTRIES_COLLECTION,
+  FORUM_POSTS_COLLECTION,
   RAIDS_COLLECTION,
   RATING_COLLECTIONS,
   SEASON_STATE_COLLECTION,
@@ -130,4 +132,5 @@ export const DATABASE_SCHEMA: readonly CollectionSchema[] = [
   // so that every collection the service writes to is one the schema step made.
   { collection: QUOTA_WINDOWS_COLLECTION, indexes: [] },
   { collection: HIDDEN_ENTRIES_COLLECTION, indexes: HIDDEN_ENTRIES_INDEXES },
+  { collection: FORUM_POSTS_COLLECTION, indexes: FORUM_POSTS_INDEXES },
 ];

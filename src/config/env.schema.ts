@@ -643,6 +643,48 @@ export const envSchema = z.object({
   RAID_CATALOGUE_CHECK_INTERVAL_MS: z.coerce.number().int().positive().default(3_600_000),
 
   /**
+   * Keeps the latest Blizzard posts from the official forums' Blue Tracker in
+   * `forum_posts`, for a news section. Off by default like every job added
+   * after the first release, so a deployment opts in.
+   */
+  NEWS_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /**
+   * The tracker's post list. A Discourse group feed: twenty posts a page,
+   * newest first, paged with `before_post_id` — it ignores `page`.
+   */
+  NEWS_FORUM_URL: z
+    .string()
+    .url()
+    .default('https://us.forums.blizzard.com/en/wow/groups/blizzard-tracker/posts.json'),
+  /**
+   * Pages read per run. Twenty posts a page, so 25 keeps the latest 500, and
+   * the collection is trimmed to that many after every run.
+   */
+  NEWS_PAGES: z.coerce.number().int().min(1).max(100).default(25),
+  /**
+   * How often the tracker is read. A run is `NEWS_PAGES` requests. The lowest
+   * priority in the service: nothing is read at boot, the first run comes once
+   * the first sweep, enrichment pass and Mythic+ pass are done, and every run
+   * waits for the other jobs to be idle first.
+   */
+  NEWS_INTERVAL_MS: z.coerce.number().int().positive().default(10_800_000),
+  /**
+   * How long a run waits for the other jobs to be idle before giving up until
+   * the next tick. Below `NEWS_INTERVAL_MS`, so a run that gives up never
+   * overlaps the next one. 0 skips at once.
+   */
+  NEWS_WAIT_FOR_IDLE_MS: z.coerce.number().int().nonnegative().default(3_600_000),
+  /**
+   * Pause between two pages of a run. The forum rate-limits anonymous clients,
+   * and nothing about a news feed is urgent enough to risk that.
+   */
+  NEWS_REQUEST_DELAY_MS: z.coerce.number().int().nonnegative().default(1_000),
+  NEWS_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
+
+  /**
    * Keeps each raid's boards — the top hundred guilds at each difficulty — and
    * the guilds on them (`guilds`). Needs the catalogue it hangs off, so it is refused
    * without `RAID_CATALOGUE_ENABLED`.
@@ -810,6 +852,16 @@ const validatedEnvSchema = envSchema.superRefine((env, ctx) => {
       path: ['RAIDER_IO_API_KEY'],
       message:
         'is required when RAID_CATALOGUE_ENABLED is true; set it or set RAID_CATALOGUE_ENABLED=false',
+    });
+  }
+
+  if (env.NEWS_WAIT_FOR_IDLE_MS >= env.NEWS_INTERVAL_MS) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['NEWS_WAIT_FOR_IDLE_MS'],
+      message:
+        `must be below NEWS_INTERVAL_MS (${env.NEWS_INTERVAL_MS}), ` +
+        'or a run still waiting would overlap the next one',
     });
   }
 

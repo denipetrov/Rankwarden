@@ -24,8 +24,9 @@ reference, and it wins where the two differ in detail.
 
 - Ingesting, normalising and storing PvP ladders, character profiles, PvP season archives
   and title cutoffs (Blizzard); Mythic+ runs, characters, seasons, dungeons, affixes, cutoffs
-  and archives, and raid catalogues and guild rankings (Raider.io).
-- The MongoDB structure all of that lives in: 27 collections and their indexes, created by
+  and archives, and raid catalogues and guild rankings (Raider.io); the latest Blizzard posts
+  from the forums' Blue Tracker, for a news section.
+- The MongoDB structure all of that lives in: 28 collections and their indexes, created by
   the deploy's schema step.
 - Retiring finished seasons from the live collections once they are archived.
 - Three write endpoints for a trusted caller (`POST /characters/sync`,
@@ -267,6 +268,8 @@ src/
   sync/                         POST /characters/sync, POST /mplus/characters/sync
   hidden/                       POST /hidden, and HiddenRegistry: the hidden list every
                                 character and guild write consults
+  news/                         the Blue Tracker feed into forum_posts: ForumApi (public
+                                Discourse endpoint, no quota), NewsService, NewsScheduler
   health/                       GET /health, /health/ready, /health/seasons
   admin/                        POST /admin/* job triggers (404 in production)
   database/
@@ -300,6 +303,7 @@ ranks them:
 | 4        | **Season archive**         | `ARCHIVE_CHECK_INTERVAL_MS` (1h)                                 | sweep, enrichment **and** M+ | Blizzard  |
 | 5        | **Mythic+ archive**        | `MPLUS_ARCHIVE_CHECK_INTERVAL_MS` (1h), after both warm-ups      | **every** job above          | Raider.io |
 | 6        | **Raid rankings**          | `RAID_RANKINGS_INTERVAL_MS` (1h), after both warm-ups            | **every** job above          | Raider.io |
+| 7        | **Forum news**             | `NEWS_INTERVAL_MS` (3h), after both warm-ups                     | **every** job above          | Forums    |
 | —        | **Season refresh**         | `SEASON_REFRESH_INTERVAL_MS` (1d)                                | nothing (2 requests)         | Blizzard  |
 | —        | **Current-season rewards** | after every sweep                                                | nothing (1 request a region) | Blizzard  |
 | —        | **Season transition**      | `SEASON_TRANSITION_CHECK_INTERVAL_MS` (1h) + on every rollover   | nothing (no API calls)       | none      |
@@ -1972,6 +1976,53 @@ hidden ones off its boards and searches. Rankwarden still collects them like any
 - **Not carried**: the `*_ratings` rows, the PvP archive and `mplus_archive_characters`. A
   reader of those checks the character. Invariant **I34** holds every stored value to the list.
 
+### 5.16 Forum news — `forum_posts`
+
+The latest Blizzard posts from the forums' Blue Tracker
+(`us.forums.blizzard.com/en/wow/groups/blizzard-tracker/posts.json`), for the backend's news
+section. Only the listing is kept; the backend fetches a post's body from the forum when a
+reader opens it, and caches it itself.
+
+```js
+{
+  id: 31190437,                 // the post's forum id; unique, and the order (newest = highest)
+  topicId: 2437078,
+  topicTitle: 'World of Warcraft: Midnight Hotfixes - December 4',
+  topicSlug: 'world-of-warcraft-midnight-hotfixes-december-4',
+  url: '/t/world-of-warcraft-midnight-hotfixes-december-4/2437078/11', // under /en/wow
+  postsCount: 11,               // posts in the topic, the original included
+  name: 'Linxy',                // display name, or the username where none is set
+  categoryId: 171,
+  postType: 1,                  // Discourse: 1 regular, 2 moderator action, 3 small action, 4 whisper
+  createdAt: ISODate('2026-12-05T02:24:43.897Z'), // when the post was published
+}
+```
+
+- **The feed pages by cursor**, `before_post_id=<lowest id of the previous page>`, twenty
+  posts a page; it ignores `page`. So a page that fails ends the run there, and what was
+  read is kept.
+- **At most `NEWS_PAGES` x 20 posts (500).** Not a capped collection, on purpose: a capped
+  collection refuses any update that changes a document's size, and a topic that is renamed
+  or replied to changes exactly these fields; it would also evict by insertion order rather
+  than by id. Posts are upserted by `id` instead, and then trimmed: a complete run deletes
+  every post it did not list (pushed past the last page, or taken down by the forum); a run
+  that stopped short keeps only the newest 500, since it cannot tell the two apart.
+- **The lowest priority there is.** Not critical data, so nothing is read at boot: the first
+  run comes once the first sweep, enrichment pass and Mythic+ pass are done (the raid
+  rankings' two gates), then one every `NEWS_INTERVAL_MS` (3h). Every run first waits, up to
+  `NEWS_WAIT_FOR_IDLE_MS` (1h), for every job on the coordinator **and** the raid catalogue
+  and raid rankings to be idle — the raid jobs are not on the coordinator, so
+  `NewsScheduler` asks them directly — and gives up until the next tick if they are not. A
+  run is ~35 s, so once started it does not pause.
+- **No quota.** The forum is public and unauthenticated, so the job charges neither budget.
+  It waits `NEWS_REQUEST_DELAY_MS` between pages, because the forum rate-limits anonymous
+  clients; a 429 is retried after its `Retry-After`.
+- **Indexes**: `forum_post_id` (`{ id: 1 }`, unique — also the newest-first order) and
+  `forum_post_category` (`{ categoryId: 1, id: -1 }`, for a feed of one forum).
+- Readiness reports the forum as `blizzardForum` and the job as `jobs.news`, **never
+  judged**: the posts already stored still serve. `POST /admin/news` (development only) runs
+  a read now.
+
 ---
 
 ## 6. Blizzard API surface
@@ -2168,7 +2219,7 @@ because both read the database. Liveness (`GET /health`) carries `mplusSeasons` 
 
 `sweep`, `enrich`, `snapshot`, `archive`, `archive-rewards`, `mplus`, `mplus-season`,
 `mplus-season-transition`, `mplus-archive`, `mplus-catalogue`, `raid-catalogue`,
-`raid-rankings`, `season-refresh`, `season-transition`. Each drives
+`raid-rankings`, `news`, `season-refresh`, `season-transition`. Each drives
 exactly **one** cycle and returns that cycle's own result object. Every route **404s when
 `NODE_ENV=production`**.
 
@@ -2416,6 +2467,13 @@ Every variable is validated by zod at boot; anything missing or malformed fails 
 | `RAID_RANKINGS_PAGE_SIZE`                 | `20`                                                                | Guilds per ranking request (max 200); keep small (§9.17)                               |
 | `BOSS_RANKINGS_ENABLED`                   | `false`                                                             | A board per boss too, in `bosses` (§5.14); needs the rankings                          |
 | `RAIDERIO_PATH_BOSS_RANKINGS`             | `raiding/boss-rankings`                                             | Path of the boss-ranking endpoint                                                      |
+| `NEWS_ENABLED`                            | `false`                                                             | Keep `forum_posts` (§5.16); production sets `true`                                     |
+| `NEWS_FORUM_URL`                          | the us Blue Tracker feed                                            | A Discourse group `posts.json`                                                         |
+| `NEWS_PAGES`                              | `25`                                                                | Pages read per run (1-100); keeps 20 posts each                                        |
+| `NEWS_INTERVAL_MS`                        | `10800000`                                                          | Every 3 hours; the first run after both warm-ups                                       |
+| `NEWS_WAIT_FOR_IDLE_MS`                   | `3600000`                                                           | Wait for every other job to be idle; below the interval                                |
+| `NEWS_REQUEST_DELAY_MS`                   | `1000`                                                              | Pause between pages; the forum rate-limits                                             |
+| `NEWS_REQUEST_TIMEOUT_MS`                 | `15000`                                                             | Per page                                                                               |
 | `MPLUS_SEASON_REFRESH_ENABLED`            | `true`                                                              | Catalogue at boot + hourly season check; idle without M+                               |
 | `MPLUS_SEASON_CHECK_INTERVAL_MS`          | `3600000`                                                           | No request unless the catalogue is due                                                 |
 | `MPLUS_TRANSITION_ENABLED`                | `true`                                                              | Retire superseded M+ seasons (§4.6.2)                                                  |

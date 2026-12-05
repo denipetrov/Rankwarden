@@ -105,6 +105,11 @@ export const QUOTA_WINDOWS_COLLECTION = 'quota_windows';
 /** The players and guilds hidden from readers, which every write consults. */
 export const HIDDEN_ENTRIES_COLLECTION = 'hidden_entries';
 
+// ----------------------------------------------------------------------- News
+
+/** The latest Blizzard posts from the forums' Blue Tracker, at most 500. */
+export const FORUM_POSTS_COLLECTION = 'forum_posts';
+
 /**
  * Every collection above, for anything that has to work over all of them —
  * diagnostics, a document census, a test that holds every collection to the
@@ -135,4 +140,5 @@ export const ALL_COLLECTIONS: readonly string[] = [
   BOSSES_COLLECTION,
   QUOTA_WINDOWS_COLLECTION,
   HIDDEN_ENTRIES_COLLECTION,
+  FORUM_POSTS_COLLECTION,
 ];

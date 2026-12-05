@@ -290,6 +290,13 @@ describe('validateEnv — Mythic+', () => {
     ]);
     expect(issues(tooShort), 'nothing to keep a cadence for').toEqual([]);
   });
+
+  it('refuses a news wait that would overlap the next run', () => {
+    expect(issues({ NEWS_INTERVAL_MS: '3600000', NEWS_WAIT_FOR_IDLE_MS: '3600000' })).toEqual([
+      expect.stringMatching(/NEWS_WAIT_FOR_IDLE_MS: must be below NEWS_INTERVAL_MS \(3600000\)/),
+    ]);
+    expect(issues({})).toEqual([]);
+  });
 });
 
 describe('validateEnv — bounded waits', () => {
