@@ -4,7 +4,9 @@ import type { Bracket, Region } from '../blizzard/blizzard.constants.js';
 import { BlizzardApiError } from '../blizzard/http/blizzard-api.error.js';
 import { PvpApi } from '../blizzard/pvp.api.js';
 import { describeError } from '../common/utils/errors.js';
+import type { SeasonAchievement } from './season-achievement.entity.js';
 import type { SeasonReward } from './season-reward.entity.js';
+import { SeasonAchievementsService } from './season-achievements.service.js';
 import { mapSeasonRewards, specIdsIn, specLadderSuffix } from './season-rewards.js';
 
 /**
@@ -24,6 +26,8 @@ export class SpecLookupError extends Error {
 export interface FetchedSeasonRewards {
   rewards: SeasonReward[];
   unmatched: string[];
+  /** The titles and mounts the season's achievements award (`SeasonAchievementsService`). */
+  achievements: SeasonAchievement[];
 }
 
 /**
@@ -42,7 +46,10 @@ export class SeasonRewardsService {
   /** Blizzard spec id to the `class-spec` tail of its ladders. */
   private readonly specLadders = new Map<number, string>();
 
-  constructor(private readonly pvpApi: PvpApi) {}
+  constructor(
+    private readonly pvpApi: PvpApi,
+    private readonly seasonAchievements: SeasonAchievementsService,
+  ) {}
 
   /**
    * The rewards of one season in one region, placed on `ladders` — the
@@ -52,8 +59,9 @@ export class SeasonRewardsService {
    * `beforeRequest` runs before each request, for a caller pacing its requests
    * with a rate limiter. The rewards request's own failure propagates as the
    * `BlizzardApiError` it is (a 403 or 404 means Blizzard will not serve them);
-   * a failed spec lookup propagates as `SpecLookupError`. A spec Blizzard does
-   * not recognise is skipped, and its reward reported as unmatched.
+   * a failed spec lookup propagates as `SpecLookupError`, a failed achievement
+   * read as `AchievementLookupError`. A spec Blizzard does not recognise is
+   * skipped, and its reward reported as unmatched.
    */
   async fetch(
     region: Region,
@@ -70,7 +78,17 @@ export class SeasonRewardsService {
       throw new SpecLookupError(error);
     }
 
-    return mapSeasonRewards(served, this.specLadders, new Set(ladders));
+    const titles = [
+      ...new Map(served.map((reward) => [reward.achievement.id, reward.achievement])).values(),
+    ];
+    const { achievements } = await this.seasonAchievements.forPvpSeason(
+      region,
+      seasonId,
+      titles,
+      beforeRequest,
+    );
+
+    return { ...mapSeasonRewards(served, this.specLadders, new Set(ladders)), achievements };
   }
 
   private async resolveSpecs(

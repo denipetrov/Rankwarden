@@ -104,9 +104,6 @@ const BASE_ENV: Record<string, string> = {
   NEWS_INTERVAL_MS: '3600000',
   NEWS_REQUEST_DELAY_MS: '0',
   NEWS_WAIT_FOR_IDLE_MS: '0',
-  // Never the real wago.tools: the reward catalogue files serve their own.
-  REWARD_CATALOGUE_ENABLED: 'false',
-  WAGO_BASE_URL: 'http://127.0.0.1:9/unused',
 };
 
 /** The configuration the first boot in this file locked in. */

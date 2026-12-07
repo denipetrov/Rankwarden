@@ -25,10 +25,8 @@ reference, and it wins where the two differ in detail.
 - Ingesting, normalising and storing PvP ladders, character profiles, PvP season archives
   and title cutoffs (Blizzard); Mythic+ runs, characters, seasons, dungeons, affixes, cutoffs
   and archives, and raid catalogues and guild rankings (Raider.io); the latest Blizzard posts
-  from the forums' Blue Tracker, for a news section; and the season reward catalogue — the
-  mounts and class sets of every PvP season, and the titles and mounts of every Mythic+
-  season (the game's data tables via wago.tools, and Blizzard).
-- The MongoDB structure all of that lives in: 30 collections and their indexes, created by
+  from the forums' Blue Tracker, for a news section.
+- The MongoDB structure all of that lives in: 28 collections and their indexes, created by
   the deploy's schema step.
 - Retiring finished seasons from the live collections once they are archived.
 - Three write endpoints for a trusted caller (`POST /characters/sync`,
@@ -266,16 +264,14 @@ src/
   representation/               daily spec-representation snapshots
   archive/                      finished seasons, fetched once
   rewards/                      season titles + cutoffs: the mapper and SeasonRewardsService,
-                                shared by the archive and the current season
+                                shared by the archive and the current season; and
+                                SeasonAchievementsService, the season's titles and mounts
+                                read from Blizzard's achievements (§5.10.1)
   sync/                         POST /characters/sync, POST /mplus/characters/sync
   hidden/                       POST /hidden, and HiddenRegistry: the hidden list every
                                 character and guild write consults
   news/                         the Blue Tracker feed into forum_posts: ForumApi (public
                                 Discourse endpoint, no quota), NewsService, NewsScheduler
-  reward-catalogue/             pvp_season_rewards + mplus_season_rewards: the checked-in
-                                seed (data/*.json), the builder shared with
-                                `npm run rewards:generate`, WagoApi, and the runtime pass
-                                that builds and settles every other season
   health/                       GET /health, /health/ready, /health/seasons
   admin/                        POST /admin/* job triggers (404 in production)
   database/
@@ -300,22 +296,21 @@ The jobs below run on intervals. They compete for an upstream quota, for MongoDB
 for the same documents, so [`IngestionCoordinator`](src/common/ingestion-coordinator.service.ts)
 ranks them:
 
-| Priority | Job                        | Cadence                                                          | Yields to                                 | Upstream             |
-| -------- | -------------------------- | ---------------------------------------------------------------- | ----------------------------------------- | -------------------- |
-| 1        | **Leaderboard sweep**      | `INGEST_INTERVAL_MS` (1h)                                        | nothing                                   | Blizzard             |
-| 2        | **Profile enrichment**     | `PROFILE_INTERVAL_MS` (5m) + after each sweep                    | the sweep                                 | Blizzard             |
-| 3        | **Mythic+ pass**           | `MPLUS_INTERVAL_MS` (6h), after warm-up                          | sweep **and** enrichment                  | Raider.io            |
-| 3        | **Spec representation**    | `REPRESENTATION_CHECK_INTERVAL_MS` (1h), writes once per UTC day | the sweep                                 | none                 |
-| 4        | **Season archive**         | `ARCHIVE_CHECK_INTERVAL_MS` (1h)                                 | sweep, enrichment **and** M+              | Blizzard             |
-| 5        | **Mythic+ archive**        | `MPLUS_ARCHIVE_CHECK_INTERVAL_MS` (1h), after both warm-ups      | **every** job above                       | Raider.io            |
-| 6        | **Raid rankings**          | `RAID_RANKINGS_INTERVAL_MS` (1h), after both warm-ups            | **every** job above                       | Raider.io            |
-| 7        | **Forum news**             | `NEWS_INTERVAL_MS` (3h), after both warm-ups                     | **every** job above                       | Forums               |
-| —        | **Season refresh**         | `SEASON_REFRESH_INTERVAL_MS` (1d)                                | nothing (2 requests)                      | Blizzard             |
-| —        | **Current-season rewards** | after every sweep                                                | nothing (1 request a region)              | Blizzard             |
-| —        | **Reward catalogue**       | `REWARD_CATALOGUE_INTERVAL_MS` (6h), after both warm-ups         | nothing (none unless a season is missing) | wago.tools, Blizzard |
-| —        | **Season transition**      | `SEASON_TRANSITION_CHECK_INTERVAL_MS` (1h) + on every rollover   | nothing (no API calls)                    | none                 |
-| —        | **M+ season check**        | `MPLUS_SEASON_CHECK_INTERVAL_MS` (1h) + at boot                  | nothing (catalogue only)                  | Raider.io            |
-| —        | **M+ season transition**   | `MPLUS_TRANSITION_CHECK_INTERVAL_MS` (1h) + on every rollover    | a running M+ pass (waits)                 | none                 |
+| Priority | Job                        | Cadence                                                          | Yields to                    | Upstream  |
+| -------- | -------------------------- | ---------------------------------------------------------------- | ---------------------------- | --------- |
+| 1        | **Leaderboard sweep**      | `INGEST_INTERVAL_MS` (1h)                                        | nothing                      | Blizzard  |
+| 2        | **Profile enrichment**     | `PROFILE_INTERVAL_MS` (5m) + after each sweep                    | the sweep                    | Blizzard  |
+| 3        | **Mythic+ pass**           | `MPLUS_INTERVAL_MS` (6h), after warm-up                          | sweep **and** enrichment     | Raider.io |
+| 3        | **Spec representation**    | `REPRESENTATION_CHECK_INTERVAL_MS` (1h), writes once per UTC day | the sweep                    | none      |
+| 4        | **Season archive**         | `ARCHIVE_CHECK_INTERVAL_MS` (1h)                                 | sweep, enrichment **and** M+ | Blizzard  |
+| 5        | **Mythic+ archive**        | `MPLUS_ARCHIVE_CHECK_INTERVAL_MS` (1h), after both warm-ups      | **every** job above          | Raider.io |
+| 6        | **Raid rankings**          | `RAID_RANKINGS_INTERVAL_MS` (1h), after both warm-ups            | **every** job above          | Raider.io |
+| 7        | **Forum news**             | `NEWS_INTERVAL_MS` (3h), after both warm-ups                     | **every** job above          | Forums    |
+| —        | **Season refresh**         | `SEASON_REFRESH_INTERVAL_MS` (1d)                                | nothing (2 requests)         | Blizzard  |
+| —        | **Current-season rewards** | after every sweep                                                | nothing (1 request a region) | Blizzard  |
+| —        | **Season transition**      | `SEASON_TRANSITION_CHECK_INTERVAL_MS` (1h) + on every rollover   | nothing (no API calls)       | none      |
+| —        | **M+ season check**        | `MPLUS_SEASON_CHECK_INTERVAL_MS` (1h) + at boot                  | nothing (catalogue only)     | Raider.io |
+| —        | **M+ season transition**   | `MPLUS_TRANSITION_CHECK_INTERVAL_MS` (1h) + on every rollover    | a running M+ pass (waits)    | none      |
 
 The coordinator exposes `isSweepActive`, `isEnrichmentActive`, `isMplusActive`,
 `isArchiveActive`, `isMplusArchiveActive`, `isLiveIngestionActive`,
@@ -962,6 +957,9 @@ ladder's `ratingCutoff` to show who would earn the title if the season ended now
   so a new season never shows the old one's cutoffs, even for a moment.
 - **Never overwritten by a season refresh.** `save` takes the state without the reward
   fields, so the daily refresh cannot blank them.
+- **Titles and mounts.** The same read also stores `achievements`: every achievement of the
+  season that rewards something, with the title and mount it awards (§5.10.1). A rollover
+  clears them with the cutoffs.
 
 Observed live (2026-10-19): 123 rewards per region (3v3 1, rbg 2, shuffle 40, blitz 80) for
 season 42; the us 3v3 Gladiator cutoff stood at 2858, with 50 characters at or above it.
@@ -1231,6 +1229,8 @@ Indexes: `snapshot_identity` (unique), `series` (the time-series read, ~1ms).
       title: 'Hero of the Horde: Galactic', achievementId: 61196, specialization: null },
   ],
   rewardsFetchedAt,                            // set with rewards
+  achievements: [ SeasonAchievement ],         // the season's titles and mounts (§5.10.1)
+  achievementsSource: 'live',                  // | 'static': before season 27, shipped data
   rewardsFailed? }                             // { statusCode, reason, at } on 403/404; never retried
 
 // archive_brackets — what was fetched, whatever it contained
@@ -1694,6 +1694,76 @@ absorb a real outage spread over three ticks. The cap applies to the archive's f
 only; a live season is never given up on, and a finalised record from before this rule
 (2026-09-26) is read once more to be finalised.
 
+### 5.10.1 Season titles and mounts — `achievements`, `mplus_seasons.rewards`
+
+```js
+// SeasonAchievement — one achievement of the season that awards something
+{ achievementId: 62930, name: 'Gladiator: Midnight Season 2',
+  reward: 'Seasonal Character Title: Gladiator',   // Blizzard's reward_description
+  title: 'Gladiator',                              // from the reward text; null if none
+  mount: { id: 2821, name: "Venomous Gladiator's Goredrake", // null if not a mount
+           creatureDisplayId: 139090,                            // the model, for a 3D viewer
+           image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-139090.jpg' },
+  item:  { id: 275302, name: "Venomous Gladiator's Goredrake" } } // Blizzard's reward_item
+
+// mplus_seasons.rewards
+{ status: 'ok',                      // | 'missing' | 'failed' | 'unavailable'
+  pvpSeasonId: 42, label: 'Midnight Season 2',
+  achievements: [ SeasonAchievement ],
+  fetchedAt: Date, finalised: false, attempts?: 0, lastError? }
+```
+
+**Everything comes from Blizzard's static achievement data**, read at runtime: no season,
+expansion, class, category or achievement id is written into the code, so a new season's
+rewards appear without a release. `SeasonAchievementsService` (`src/rewards/`) reads
+`achievement/{id}`, `achievement-category/{id}`, `achievement/index` and `mount/index`, all
+cached for `BLIZZARD_REFERENCE_CACHE_TTL_MS`.
+
+- **PvP** (`season_state.achievements`, `archive_seasons.achievements`). The season's
+  reward titles (from `pvp-reward/index`) name its **label**, the suffix after the last
+  `": "` (`'Midnight Season 2'`). The first title achievement's **category** is read, and
+  every achievement in it whose name ends in `: <label>` is kept, with the titles
+  themselves. That picks up the Gladiator mount achievement next to the titles.
+- **Mythic+** (`mplus_seasons.rewards`). Blizzard's Mythic+ season carries only an id and
+  dates, so a Mythic+ season is linked to the **PvP season that opened with it**: the one
+  whose start is nearest, within `MPLUS_REWARDS_PVP_START_TOLERANCE_MS` (30 days; measured
+  gaps are 0, 7 and 14.7 days). That PvP season's label selects `<Expansion> Keystone …:
+Season N` achievements from the index. Older seasons spell N as a word (`Season Four`),
+  so the spellings within an expansion are ranked by their lowest achievement id. Then the
+  keystone category's achievements ending in `: <label>` are added (e.g. `Venomous Hero:`).
+- **Mount.** An achievement's `reward_item` is a mount when the mount index lists a mount of
+  that exact name; otherwise `mount` is null and the item is kept as is. The mount's own record
+  (`mount/{id}`) gives its model, `creature_displays[0]` → `creatureDisplayId`, and that
+  model's media (`media/creature-display/{id}`) its rendered image, the `zoom` asset → `image`:
+  a public URL on Blizzard's render CDN that a page can use as is, no token. Two requests per
+  mount, cached. The static seasons carry the same two fields, copied from the same endpoints.
+- **Only achievements that award something** (a `reward_description`) are stored.
+
+The Mythic+ record follows the cutoffs' rules (§5.10): the live pass re-reads the current
+season every pass; the archive reads a finished season once more, `finalised: true`; a 403 or
+404 for the PvP season gives `missing`; failures keep the last achievements and end as
+`unavailable` after three final attempts.
+
+**PvP seasons before 27 are shipped with the service** (`src/rewards/legacy-pvp-seasons.ts`).
+Blizzard refuses their rewards (403), so nothing links them to their achievements, and those
+achievements mostly carry no reward data either ("Merciless Gladiator" and "Deadly
+Gladiator's Frost Wyrm" have no reward text or item). Each season's achievements and mount
+are therefore written in the file, with every id and name copied from Blizzard's achievement
+and mount data (2026-12-07). `LegacyAchievementsSeeder` writes them to `archive_seasons` in
+every region at each start (with `ARCHIVE_ENABLED`; no request), marked
+`achievementsSource: 'static'`; a season with no marker gets one marked `unarchivable`. A
+season Blizzard did serve (`'live'`) is never overwritten. In that file `achievementId` is
+null for the one title no achievement belongs to (season 1's Gladiator), and `reward` is null
+where Blizzard has no reward text. Blizzard lists two "Merciless Nether Drake" mounts; 207 is used, as 206 shows the Swift Nether Drake's model (20344) rather than its own (22620).
+
+A season whose rewards were read before achievements were kept (no `achievements`) is offered
+to the rewards pass once more, which fills them in for one request.
+
+**What Blizzard does not cover otherwise** (checked live, 2026-12-07): Legion and BfA season 1
+have no PvP season opening with them, so their Mythic+ record is `missing`; and the Vicious
+mounts are not achievement rewards (the Combatant achievements award a "Vicious Saddle"), so
+they do not appear.
+
 ### 5.11 Raid catalogue — `raids`
 
 ```js
@@ -2030,94 +2100,6 @@ reader opens it, and caches it itself.
   judged**: the posts already stored still serve. `POST /admin/news` (development only) runs
   a read now.
 
-### 5.17 Season reward catalogue — `pvp_season_rewards` + `mplus_season_rewards`
-
-What each season awarded beyond a title and its cutoff (those stay on `season_state` /
-`archive_seasons` and `mplus_seasons.cutoffs`, per region). The same in every region, so one
-document per season. PvP is keyed by Blizzard's PvP season id, **which is the game's running
-season count**: season 9 is Cataclysm's first, 41 Midnight's first. That is what lets the
-catalogue cover seasons 1–21, for which Blizzard serves no ladders.
-
-```js
-// pvp_season_rewards
-{
-  seasonId: 42, expansion: 'Midnight', expansionSeason: 2, name: 'Midnight Season 2',
-  prefix: 'Venomous',                         // as the titles and gear carry it
-  gladiatorMount: { mountId: 2821, name: "Venomous Gladiator's Goredrake", spellId: 1266211,
-    faction: null, achievementId: 62930, achievementName: 'Gladiator: Midnight Season 2',
-    creatureDisplayId: 139090, image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-139090.jpg' },
-  viciousMounts: [ /* same shape, faction ALLIANCE and HORDE; Shadowlands on, else [] */ ],
-  sets: [{ transmogSetId: 5733, name: "Venomous Gladiator's Plate Armor", elite: true,
-    classes: [{ id: 1, name: 'Warrior' }],
-    pieces: [                                 // one per appearance, paper-doll order
-      { slot: 'HEAD', appearanceId: 127997, displayId: 731372,
-        icon: 'https://render.worldofwarcraft.com/us/icons/56/7515797.jpg',
-        itemIds: [270811, 270812] },          // the set's own item first
-      … ] }],
-  source: 'catalogue',                        // or 'runtime'
-  updatedAt,
-}
-// mplus_season_rewards
-{
-  slug: 'season-mn-1', expansion: 'Midnight', expansionSeason: 1, name: 'Midnight Season 1',
-  rewards: [                                  // explorer..myth, then title, champion
-    { achievementId: 61255, achievementName: 'Midnight Keystone Conqueror: Season 1',
-      tier: 'conqueror', description: 'Title: The Umbral', title: 'The Umbral', mount: null, item: null },
-    { tier: 'master', description: 'Mount: Calamitous Carrion', mount: { /* as above */ }, ... },
-  ],
-  source: 'catalogue', updatedAt,
-}
-```
-
-- **Two sources, because Blizzard's Web API lacks most of it.** It has no transmog sets at
-  all, does not say which season a Vicious mount belongs to, and serves nothing before its
-  first PvP season. The game's own data tables do, and wago.tools publishes them as CSV
-  (`Mount`, `Achievement`, `TransmogSet`, `TransmogSetItem`, `ItemModifiedAppearance`,
-  `ItemAppearance`). A set's pieces come from the last three: one per appearance, its slot
-  from `ItemAppearance.DisplayType`, `displayId` (`ItemDisplayInfoID`, what a 3D model
-  viewer takes per slot) and `icon` from `DefaultIconFileDataID` on Blizzard's public render
-  CDN (`render.worldofwarcraft.com/us/icons/56/<fileId>.jpg`, no token). No Blizzard
-  request is spent on them.
-  Blizzard supplies each mount's faction and render, and the Mythic+ season achievements
-  (category 15272).
-- **The rules** (`reward-catalogue.builder.ts`): the Gladiator mount is "&lt;prefix&gt;
-  Gladiator's …" (the Nether Drakes named in `KNOWN_PVP_SEASONS`), its achievement the one
-  its source text names. Vicious mounts are those whose source reads "PvP: &lt;expansion&gt;:
-  Season &lt;n&gt;". Sets are "&lt;prefix&gt; Gladiator's …" armour sets, one per class mask:
-  the one marked Elite (ItemNameDescription 3859), else the class's Gladiator set
-  (`elite: false`); rows naming no class are ignored where others name one. Mythic+ rewards
-  come from achievement names ("Midnight Keystone Master: Season 2", "Umbral Hero: Midnight
-  Season 1").
-- **A checked-in seed for the history.** Blizzard's API serves no PvP season before 22, so
-  the past is seeded from a file. `npm run rewards:generate` (optional maintenance, after a
-  build, with the Blizzard credentials) writes `src/reward-catalogue/data/*.json`, and prints and keeps in each
-  season's `notes` what the rules could not settle. A season already in a file is never
-  overwritten unless named (`--season 43`, `--mplus season-mn-3`, `--all`), so a hand fix
-  sticks. Known gaps: Legion seasons 2, 4, 6 and 7 have no sets under their own name; TBC
-  and Wrath have no Elite marking. The files load at **every start**, `REWARD_CATALOGUE_ENABLED`
-  or not; only seasons whose content changed are written, and notes are never stored.
-- **Every other season fills itself in, with no release and no manual step.** With
-  `REWARD_CATALOGUE_ENABLED` (on by default), every `REWARD_CATALOGUE_INTERVAL_MS` after both
-  warm-ups, the pass targets every season the seed lacks whose runtime build is not settled:
-  every PvP season id up to the newest current in a configured region (so one that opened and
-  closed while the service was down is found too, named from Blizzard's `pvp-season/{id}`),
-  and every Mythic+ season `mplus_seasons` lists that can have rewards. Each is built with the
-  same rules and stored as `source: 'runtime'`. A new PvP season is identified from
-  Blizzard's season name ("Player vs. Player (Midnight Season 3)") and the mount the game
-  says that season's Gladiator achievement awards; a new Mythic+ expansion's Raider.io code
-  is paired with the one expansion name nothing knows.
-- **Settling.** A runtime build is rebuilt every pass while its season runs and for
-  `REWARD_CATALOGUE_SETTLE_MS` (14 days) after a pass first sees it over (`endedSeenAt`),
-  since mounts and sets are often added to the game data late; then `settledAt` is set and
-  it is never read upstream again. A finished Mythic+ season with no rewards found is stored
-  with an empty list so it settles too. A seed season is never overwritten by a runtime build.
-- **Cost.** With nothing unsettled, nothing is read. Otherwise a pass reads the five tables
-  (about 9 MB) and a handful of static Blizzard requests, charged as `other`.
-- **Indexes**: `pvp_season_rewards_season` (`{ seasonId: 1 }`, unique) and
-  `mplus_season_rewards_slug` (`{ slug: 1 }`, unique).
-- Readiness reports wago.tools as `wago` and the pass as `jobs.rewardCatalogue`, **never
-  judged**. `POST /admin/reward-catalogue` (development only) runs a pass now.
-
 ---
 
 ## 6. Blizzard API surface
@@ -2314,7 +2296,7 @@ because both read the database. Liveness (`GET /health`) carries `mplusSeasons` 
 
 `sweep`, `enrich`, `snapshot`, `archive`, `archive-rewards`, `mplus`, `mplus-season`,
 `mplus-season-transition`, `mplus-archive`, `mplus-catalogue`, `raid-catalogue`,
-`raid-rankings`, `news`, `reward-catalogue`, `season-refresh`, `season-transition`. Each drives
+`raid-rankings`, `news`, `season-refresh`, `season-transition`. Each drives
 exactly **one** cycle and returns that cycle's own result object. Every route **404s when
 `NODE_ENV=production`**.
 
@@ -2477,13 +2459,15 @@ Every variable is validated by zod at boot; anything missing or malformed fails 
 | `BLIZZARD_PATH_PVP_LEADERBOARD_INDEX`     | `data/wow/pvp-season/{seasonId}/pvp-leaderboard/index`              |                                                                                        |
 | `BLIZZARD_PATH_PVP_LEADERBOARD`           | `data/wow/pvp-season/{seasonId}/pvp-leaderboard/{bracket}`          |                                                                                        |
 | `BLIZZARD_PATH_PVP_REWARD_INDEX`          | `data/wow/pvp-season/{seasonId}/pvp-reward/index`                   |                                                                                        |
+| `BLIZZARD_PATH_ACHIEVEMENT_INDEX`         | `data/wow/achievement/index`                                        | Static; titles and mounts (§5.10.1)                                                    |
+| `BLIZZARD_PATH_ACHIEVEMENT`               | `data/wow/achievement/{achievementId}`                              | Static                                                                                 |
+| `BLIZZARD_PATH_ACHIEVEMENT_CATEGORY`      | `data/wow/achievement-category/{categoryId}`                        | Static                                                                                 |
+| `BLIZZARD_PATH_MOUNT_INDEX`               | `data/wow/mount/index`                                              | Static                                                                                 |
+| `BLIZZARD_PATH_MOUNT`                     | `data/wow/mount/{mountId}`                                          | Static; the mount's model                                                              |
+| `BLIZZARD_PATH_CREATURE_DISPLAY_MEDIA`    | `data/wow/media/creature-display/{creatureDisplayId}`               | Static; the model's rendered image                                                     |
 | `BLIZZARD_PATH_PLAYABLE_SPECIALIZATION`   | `data/wow/playable-specialization/{specId}`                         |                                                                                        |
 | `BLIZZARD_PATH_CHARACTER_PROFILE`         | `profile/wow/character/{realmSlug}/{characterName}`                 |                                                                                        |
 | `BLIZZARD_PATH_CHARACTER_SPECIALIZATIONS` | `profile/wow/character/{realmSlug}/{characterName}/specializations` |                                                                                        |
-| `BLIZZARD_PATH_MOUNT`                     | `data/wow/mount/{mountId}`                                          | Reward catalogue (§5.17), static namespace                                             |
-| `BLIZZARD_PATH_CREATURE_DISPLAY_MEDIA`    | `data/wow/media/creature-display/{displayId}`                       | A mount's render                                                                       |
-| `BLIZZARD_PATH_ACHIEVEMENT_CATEGORY`      | `data/wow/achievement-category/{categoryId}`                        | The Mythic+ season achievements                                                        |
-| `BLIZZARD_PATH_ACHIEVEMENT`               | `data/wow/achievement/{achievementId}`                              |                                                                                        |
 | `BLIZZARD_REQUEST_TIMEOUT_MS`             | `30000`                                                             |                                                                                        |
 | `BLIZZARD_RETRY_LIMIT`                    | `3`                                                                 | Ladder and season endpoints                                                            |
 | `PROFILE_RETRY_LIMIT`                     | `1`                                                                 | Per-character endpoints; lower on purpose                                              |
@@ -2544,6 +2528,7 @@ Every variable is validated by zod at boot; anything missing or malformed fails 
 | `RAIDERIO_REQUESTS_PER_SECOND`            | `14`                                                                | Token bucket; must fit inside the minute                                               |
 | `MPLUS_ENABLED`                           | **`false`**                                                         | Opt-in — it needs a credential older deploys lack                                      |
 | `MPLUS_INTERVAL_MS`                       | `21600000`                                                          | 6h; ~40,040 requests a pass at five regions, eight dungeons                            |
+| `MPLUS_REWARDS_PVP_START_TOLERANCE_MS`    | `2592000000`                                                        | 30 days; furthest a PvP season may start from the Mythic+ one it labels (§5.10.1)      |
 | `RAIDERIO_ARCHIVE_SHARE`                  | `0.5`                                                               | Most of each minute the archive may spend (§4.0.1)                                     |
 | `RAIDERIO_BUDGET_WAIT_MS`                 | `60000`                                                             | Wait for a spent minute before giving up; 0 = stop at once                             |
 | `MPLUS_YIELD_WAIT_MS`                     | `600000`                                                            | A pass's longest pause for live PvP ingestion; 0 = stop at once                        |
@@ -2573,11 +2558,6 @@ Every variable is validated by zod at boot; anything missing or malformed fails 
 | `NEWS_WAIT_FOR_IDLE_MS`                   | `3600000`                                                           | Wait for every other job to be idle; below the interval                                |
 | `NEWS_REQUEST_DELAY_MS`                   | `1000`                                                              | Pause between pages; the forum rate-limits                                             |
 | `NEWS_REQUEST_TIMEOUT_MS`                 | `15000`                                                             | Per page                                                                               |
-| `REWARD_CATALOGUE_ENABLED`                | `true`                                                              | Build and settle every season the checked-in seed lacks at runtime (§5.17)             |
-| `REWARD_CATALOGUE_INTERVAL_MS`            | `21600000`                                                          | Every 6 hours; no request unless a season is missing                                   |
-| `REWARD_CATALOGUE_SETTLE_MS`              | `1209600000`                                                        | Rebuild a season for 14 days after it ends, then it is final                           |
-| `WAGO_BASE_URL`                           | `https://wago.tools/db2`                                            | The game's data tables, `<base>/<Table>/csv`                                           |
-| `WAGO_REQUEST_TIMEOUT_MS`                 | `120000`                                                            | Per table                                                                              |
 | `MPLUS_SEASON_REFRESH_ENABLED`            | `true`                                                              | Catalogue at boot + hourly season check; idle without M+                               |
 | `MPLUS_SEASON_CHECK_INTERVAL_MS`          | `3600000`                                                           | No request unless the catalogue is due                                                 |
 | `MPLUS_TRANSITION_ENABLED`                | `true`                                                              | Retire superseded M+ seasons (§4.6.2)                                                  |

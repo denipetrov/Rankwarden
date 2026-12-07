@@ -6,6 +6,7 @@ import { BlizzardApiError } from '../blizzard/http/blizzard-api.error.js';
 import { PvpApi } from '../blizzard/pvp.api.js';
 import { IngestionCoordinator } from '../common/ingestion-coordinator.service.js';
 import { QuotaBudget } from '../common/quota/quota-budget.service.js';
+import { SeasonAchievementsService } from '../rewards/season-achievements.service.js';
 import { SeasonRewardsService } from '../rewards/season-rewards.service.js';
 import { SeasonService } from '../season/season.service.js';
 import { ArchiveRepository } from './archive.repository.js';
@@ -118,6 +119,10 @@ describe('ArchiveService', () => {
       providers: [
         ArchiveService,
         SeasonRewardsService,
+        {
+          provide: SeasonAchievementsService,
+          useValue: { forPvpSeason: async () => ({ label: null, achievements: [] }) },
+        },
         { provide: IngestionCoordinator, useValue: coordinator },
         { provide: QuotaBudget, useValue: budget },
         {
@@ -192,6 +197,10 @@ describe('ArchiveService', () => {
       providers: [
         ArchiveService,
         SeasonRewardsService,
+        {
+          provide: SeasonAchievementsService,
+          useValue: { forPvpSeason: async () => ({ label: null, achievements: [] }) },
+        },
         { provide: IngestionCoordinator, useValue: coordinator },
         { provide: QuotaBudget, useValue: budget },
         {
@@ -444,6 +453,8 @@ describe('ArchiveService', () => {
             title: 'Galactic Legend: Midnight Season 1',
           }),
         ],
+        // The season's achievement rewards, read with the titles (mocked empty here).
+        [],
         expect.any(Date),
       );
     });

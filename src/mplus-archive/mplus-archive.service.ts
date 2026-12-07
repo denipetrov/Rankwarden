@@ -26,6 +26,7 @@ import type {
 import { MplusSpecRepresentationService } from '../mplus-representation/mplus-spec-representation.service.js';
 import { MplusCatalogueRepository } from '../mplus-season/mplus-catalogue.repository.js';
 import { MplusCutoffsService } from '../mplus-season/mplus-cutoffs.service.js';
+import { MplusRewardsService } from '../mplus-season/mplus-rewards.service.js';
 import {
   MplusCatalogueService,
   type CatalogueRefresh,
@@ -129,6 +130,7 @@ export class MplusArchiveService {
     private readonly budget: RaiderIoBudget,
     private readonly representation: MplusSpecRepresentationService,
     private readonly cutoffs: MplusCutoffsService,
+    private readonly rewards: MplusRewardsService,
   ) {
     this.regions = config.get('RAIDERIO_REGIONS', { infer: true });
     this.pages = config.get('MPLUS_ARCHIVE_PAGES', { infer: true });
@@ -340,6 +342,8 @@ export class MplusArchiveService {
       // The season's own cutoffs, once per region: Raider.io's computation over
       // the whole ladder, which the archived top of each board cannot give.
       await this.recordFigures('cutoffs', () => this.cutoffs.recordSeason(season));
+      // Its titles and mounts, from Blizzard, read once as the season settles.
+      await this.recordFigures('rewards', () => this.rewards.recordSeason(season));
     }
 
     result.outcome =
@@ -556,6 +560,17 @@ export class MplusArchiveService {
 
       if (filled.length > 0) {
         this.logger.log(`Read Mythic+ cutoffs for ${filled.join(', ')}`);
+      }
+    });
+
+    await this.recordFigures('rewards', async () => {
+      const seasons = (await this.seasons.allSeasons()).filter((season) =>
+        isArchivedEverywhere(season, this.regions),
+      );
+      const filled = await this.rewards.backfill(seasons);
+
+      if (filled.length > 0) {
+        this.logger.log(`Read Mythic+ season rewards for ${filled.join(', ')}`);
       }
     });
   }

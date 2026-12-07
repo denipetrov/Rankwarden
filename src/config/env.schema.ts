@@ -276,6 +276,20 @@ export const envSchema = z.object({
   BLIZZARD_PATH_PLAYABLE_SPECIALIZATION: pathTemplate('data/wow/playable-specialization/{specId}', [
     'specId',
   ]),
+  // Static game data for season titles and mounts (`SeasonAchievementsService`).
+  BLIZZARD_PATH_ACHIEVEMENT_INDEX: pathTemplate('data/wow/achievement/index'),
+  BLIZZARD_PATH_ACHIEVEMENT: pathTemplate('data/wow/achievement/{achievementId}', [
+    'achievementId',
+  ]),
+  BLIZZARD_PATH_ACHIEVEMENT_CATEGORY: pathTemplate('data/wow/achievement-category/{categoryId}', [
+    'categoryId',
+  ]),
+  BLIZZARD_PATH_MOUNT_INDEX: pathTemplate('data/wow/mount/index'),
+  BLIZZARD_PATH_MOUNT: pathTemplate('data/wow/mount/{mountId}', ['mountId']),
+  BLIZZARD_PATH_CREATURE_DISPLAY_MEDIA: pathTemplate(
+    'data/wow/media/creature-display/{creatureDisplayId}',
+    ['creatureDisplayId'],
+  ),
   BLIZZARD_PATH_CHARACTER_PROFILE: pathTemplate(
     'profile/wow/character/{realmSlug}/{characterName}',
     ['realmSlug', 'characterName'],
@@ -284,18 +298,6 @@ export const envSchema = z.object({
     'profile/wow/character/{realmSlug}/{characterName}/specializations',
     ['realmSlug', 'characterName'],
   ),
-  // Static game data, read for the season reward catalogue.
-  BLIZZARD_PATH_MOUNT: pathTemplate('data/wow/mount/{mountId}', ['mountId']),
-  BLIZZARD_PATH_CREATURE_DISPLAY_MEDIA: pathTemplate(
-    'data/wow/media/creature-display/{displayId}',
-    ['displayId'],
-  ),
-  BLIZZARD_PATH_ACHIEVEMENT_CATEGORY: pathTemplate('data/wow/achievement-category/{categoryId}', [
-    'categoryId',
-  ]),
-  BLIZZARD_PATH_ACHIEVEMENT: pathTemplate('data/wow/achievement/{achievementId}', [
-    'achievementId',
-  ]),
   /**
    * How long reference data read from Blizzard is reused before it is asked
    * for again: a season's bracket list, and the record of a season that has
@@ -590,6 +592,15 @@ export const envSchema = z.object({
    */
   MPLUS_INTERVAL_MS: z.coerce.number().int().positive().default(21_600_000),
   /**
+   * How far apart a Mythic+ season's start and a PvP season's start may be for
+   * the two to count as the same game season. Blizzard's Mythic+ season record
+   * names nothing, so a Mythic+ season finds its titles and mounts through the
+   * PvP season that opened with it (whose achievements Blizzard does name).
+   * Measured: 0 days for most seasons, 7 for The War Within 1 and Midnight 1,
+   * 15 for Dragonflight 1. 30 days by default.
+   */
+  MPLUS_REWARDS_PVP_START_TOLERANCE_MS: z.coerce.number().int().positive().default(2_592_000_000),
+  /**
    * How long a Mythic+ pass waits for live PvP ingestion (a sweep or
    * enrichment) before giving up on its remaining regions. The pass pauses at
    * its next batch boundary and resumes where it was; a scheduled pass that
@@ -695,34 +706,6 @@ export const envSchema = z.object({
    */
   NEWS_REQUEST_DELAY_MS: z.coerce.number().int().nonnegative().default(1_000),
   NEWS_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
-
-  /**
-   * Fills in the reward catalogue (`pvp_season_rewards`, `mplus_season_rewards`)
-   * at runtime: every season the checked-in files do not have — a new one as
-   * it opens, and any missed while the service was down — from the game's
-   * data tables (wago.tools) and Blizzard's static game data. The checked-in
-   * seasons are loaded at every start whatever this says.
-   */
-  REWARD_CATALOGUE_ENABLED: z
-    .enum(['true', 'false'])
-    .default('true')
-    .transform((value) => value === 'true'),
-  /**
-   * How often seasons are checked against the catalogue. A check with nothing
-   * unsettled makes no request at all; one with something to build reads the
-   * game tables once (about 9 MB) and a handful of Blizzard requests.
-   */
-  REWARD_CATALOGUE_INTERVAL_MS: z.coerce.number().int().positive().default(21_600_000),
-  /**
-   * How long a runtime-built season keeps being rebuilt after it ends, before
-   * it is final and never read again. Mounts and sets are often added to the
-   * game data late. 14 days.
-   */
-  REWARD_CATALOGUE_SETTLE_MS: z.coerce.number().int().nonnegative().default(1_209_600_000),
-  /** Where the game's data tables are read from: `<base>/<Table>/csv`. */
-  WAGO_BASE_URL: z.string().url().default('https://wago.tools/db2').transform(trimTrailingSlashes),
-  /** Per table; the largest is a few MB. */
-  WAGO_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
 
   /**
    * Keeps each raid's boards — the top hundred guilds at each difficulty — and

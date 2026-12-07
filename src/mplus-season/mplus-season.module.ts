@@ -1,9 +1,12 @@
 import { Module } from '@nestjs/common';
 
+import { BlizzardModule } from '../blizzard/blizzard.module.js';
 import { RaiderIoModule } from '../raiderio/raiderio.module.js';
+import { RewardsModule } from '../rewards/rewards.module.js';
 import { MplusCatalogueRepository } from './mplus-catalogue.repository.js';
 import { MplusCatalogueService } from './mplus-catalogue.service.js';
 import { MplusCutoffsService } from './mplus-cutoffs.service.js';
+import { MplusRewardsService } from './mplus-rewards.service.js';
 import { MplusSeasonEvents } from './mplus-season-events.service.js';
 import { MplusSeasonStateRepository } from './mplus-season-state.repository.js';
 import { MplusSeasonTransitionScheduler } from './mplus-season-transition.scheduler.js';
@@ -20,11 +23,12 @@ import { MplusSeasonService } from './mplus-season.service.js';
  * module already imports the live one.
  */
 @Module({
-  imports: [RaiderIoModule],
+  imports: [RaiderIoModule, BlizzardModule, RewardsModule],
   providers: [
     MplusCatalogueRepository,
     MplusCatalogueService,
     MplusCutoffsService,
+    MplusRewardsService,
     MplusSeasonStateRepository,
     MplusSeasonEvents,
     MplusSeasonService,
@@ -36,6 +40,7 @@ import { MplusSeasonService } from './mplus-season.service.js';
     MplusCatalogueRepository,
     MplusCatalogueService,
     MplusCutoffsService,
+    MplusRewardsService,
     MplusSeasonEvents,
     MplusSeasonService,
     MplusSeasonStateRepository,

@@ -10,20 +10,20 @@ database directly, and can push corrections back through two sync endpoints.
 
 ## What it collects
 
-| Area            | From                | What is stored                                                                                                                            | How often                                                                                                |
-| --------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| PvP ladders     | Blizzard            | Every rated ladder (2v2, 3v3, rated battlegrounds, Solo Shuffle and Blitz per spec) in us, eu, kr, tw                                     | Every hour                                                                                               |
-| PvP characters  | Blizzard            | Race, class, spec, hero talents and talent builds, guild, title, item level                                                               | Specs daily, rest weekly                                                                                 |
-| Spec popularity | computed            | Which specs and hero talents are played above 1500, 1800, 2100, 2300 and 2700 rating                                                      | Once a day                                                                                               |
-| Title cutoffs   | Blizzard            | The rating each title currently requires, per ladder, for the season being played                                                         | Every hour                                                                                               |
-| PvP history     | Blizzard            | Final standings of every finished season (from season 27), and the rating each title required                                             | Once per season                                                                                          |
-| Mythic+         | Raider.io           | The top ~20,000 runs per region (us, eu, kr, tw, cn), the characters in them, dungeons, affixes                                           | Every 6 hours                                                                                            |
-| Mythic+ extras  | Raider.io           | Season catalogue, title cutoffs (Keystone Master and up, top 0.1% and 1%), spec usage per dungeon                                         | With each pass                                                                                           |
-| Mythic+ history | Raider.io           | The top 2,000 runs per region of every finished season since Legion                                                                       | Once per season                                                                                          |
-| Raids           | Raider.io           | Every raid since Legion with its bosses, and the top 100 guilds per raid, region and difficulty                                           | Hourly while open                                                                                        |
-| Raid bosses     | Raider.io           | Every boss of every raid (`bosses`), and the first 50 guilds to kill each, per region and difficulty                                      | Hourly while open                                                                                        |
-| News            | Blizzard forums     | The latest 500 Blizzard posts from the Blue Tracker (title, link, author, category, date), not their text                                 | Every 3 hours, when nothing else runs                                                                    |
-| Season rewards  | game data, Blizzard | Every PvP season's Gladiator and Vicious mounts and class sets (from season 1, Burning Crusade); every Mythic+ season's titles and mounts | Seeded from a checked-in file; every new season is built at runtime within 6 hours and settles by itself |
+| Area           | From      | What is stored                                                                                         | How often             |
+| -------------- | --------- | ------------------------------------------------------------------------------------------------------ | --------------------- |
+| PvP ladders    | Blizzard  | Every rated ladder (2v2, 3v3, rated battlegrounds, Solo Shuffle and Blitz per spec) in us, eu, kr, tw | Every hour            |
+| PvP characters | Blizzard  | Race, class, spec, hero talents and talent builds, guild, title, item level                            | Specs daily, rest weekly |
+| Spec popularity | computed | Which specs and hero talents are played above 1500, 1800, 2100, 2300 and 2700 rating                 | Once a day            |
+| Title cutoffs  | Blizzard  | The rating each title currently requires, per ladder, for the season being played                    | Every hour            |
+| PvP history    | Blizzard  | Final standings of every finished season (from season 27), and the rating each title required        | Once per season       |
+| Season titles and mounts | Blizzard | Every PvP and Mythic+ season's achievements that award a title or mount, read from Blizzard's achievement data; PvP seasons 1–26, which Blizzard does not cover, ship with the service | With the title cutoffs |
+| Mythic+        | Raider.io | The top ~20,000 runs per region (us, eu, kr, tw, cn), the characters in them, dungeons, affixes        | Every 6 hours         |
+| Mythic+ extras | Raider.io | Season catalogue, title cutoffs (Keystone Master and up, top 0.1% and 1%), spec usage per dungeon      | With each pass        |
+| Mythic+ history | Raider.io | The top 2,000 runs per region of every finished season since Legion                                  | Once per season       |
+| Raids          | Raider.io | Every raid since Legion with its bosses, and the top 100 guilds per raid, region and difficulty        | Hourly while open     |
+| Raid bosses    | Raider.io | Every boss of every raid (`bosses`), and the first 50 guilds to kill each, per region and difficulty | Hourly while open     |
+| News           | Blizzard forums | The latest 500 Blizzard posts from the Blue Tracker (title, link, author, category, date), not their text | Every 3 hours, when nothing else runs |
 
 When a new season starts, the previous one is removed from the live collections, region by
 region, but only after it has been archived. During the gap between two seasons the
@@ -85,17 +85,17 @@ starts: a missing or malformed value stops it with a message naming the variable
 [`.env.example`](.env.example) lists and explains every one. The ones you are most likely
 to touch:
 
-| Variable                                       | Default         | Purpose                                                                                 |
-| ---------------------------------------------- | --------------- | --------------------------------------------------------------------------------------- |
-| `BLIZZARD_CLIENT_ID`, `BLIZZARD_CLIENT_SECRET` | —               | Blizzard API credentials                                                                |
-| `RAIDER_IO_API_KEY`                            | empty           | Needed for Mythic+ and raids                                                            |
-| `MONGODB_URI`, `MONGODB_DB`                    | —, `rankwarden` | Database; a user and password go inside the URI                                         |
-| `BLIZZARD_REGIONS`, `RAIDERIO_REGIONS`         | all             | Regions to collect                                                                      |
-| `INGEST_RUN_ON_STARTUP`                        | `true`          | Run a PvP sweep at startup                                                              |
-| `*_ENABLED`                                    | see example     | Switch each job on or off                                                               |
-| `LOG_LEVEL`                                    | `log`           | `error`, `warn`, `log`, `debug` or `verbose`                                            |
-| `DB_SCHEMA_MODE`                               | `ensure`        | `ensure` builds the database structure at startup; `verify` only checks it (production) |
-| `SEASON_PURGE_DRY_RUN`                         | `true`          | Log which finished season would be removed instead of removing it                       |
+| Variable                                            | Default         | Purpose                                                         |
+| --------------------------------------------------- | --------------- | --------------------------------------------------------------- |
+| `BLIZZARD_CLIENT_ID`, `BLIZZARD_CLIENT_SECRET`      | —               | Blizzard API credentials                                        |
+| `RAIDER_IO_API_KEY`                                 | empty           | Needed for Mythic+ and raids                                    |
+| `MONGODB_URI`, `MONGODB_DB`                         | —, `rankwarden` | Database; a user and password go inside the URI                 |
+| `BLIZZARD_REGIONS`, `RAIDERIO_REGIONS`              | all             | Regions to collect                                              |
+| `INGEST_RUN_ON_STARTUP`                             | `true`          | Run a PvP sweep at startup                                      |
+| `*_ENABLED`                                         | see example     | Switch each job on or off                                       |
+| `LOG_LEVEL`                                         | `log`           | `error`, `warn`, `log`, `debug` or `verbose`                    |
+| `DB_SCHEMA_MODE`                                    | `ensure`        | `ensure` builds the database structure at startup; `verify` only checks it (production) |
+| `SEASON_PURGE_DRY_RUN`                              | `true`          | Log which finished season would be removed instead of removing it |
 
 Upstream hosts and endpoint paths are settings too (`BLIZZARD_PATH_*`, `RAIDERIO_PATH_*`), so
 an address change upstream can be fixed without a new release. Production values live in
@@ -103,19 +103,18 @@ an address change upstream can be fixed without a new release. Production values
 
 ## The data
 
-All data lives in one MongoDB database, `rankwarden`, in 30 collections:
+All data lives in one MongoDB database, `rankwarden`, in 28 collections:
 
-| Group            | Collections                                                                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| PvP, live        | `characters`; `2v2_ratings`, `3v3_ratings`, `rbg_ratings`, `shuffle_ratings`, `blitz_ratings`; `spec_representation`; `season_state` |
-| PvP, history     | `archive_entries`, `archive_seasons`, `archive_brackets`, `season_transitions`                                                       |
-| Mythic+, live    | `mplus_runs`, `mplus_characters`, `mplus_affixes`, `mplus_spec_representation`                                                       |
-| Mythic+, seasons | `mplus_seasons`, `mplus_dungeons`, `mplus_season_state`, `mplus_season_transitions`                                                  |
-| Mythic+, history | `mplus_archive_runs`, `mplus_archive_characters`                                                                                     |
-| Raids            | `raids`, `guilds`, `bosses`                                                                                                          |
-| Season rewards   | `pvp_season_rewards`, `mplus_season_rewards`                                                                                         |
-| News             | `forum_posts`                                                                                                                        |
-| Internal         | `quota_windows`, `hidden_entries`                                                                                                    |
+| Group             | Collections                                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------------- |
+| PvP, live         | `characters`; `2v2_ratings`, `3v3_ratings`, `rbg_ratings`, `shuffle_ratings`, `blitz_ratings`; `spec_representation`; `season_state` |
+| PvP, history      | `archive_entries`, `archive_seasons`, `archive_brackets`, `season_transitions`                |
+| Mythic+, live     | `mplus_runs`, `mplus_characters`, `mplus_affixes`, `mplus_spec_representation`                |
+| Mythic+, seasons  | `mplus_seasons`, `mplus_dungeons`, `mplus_season_state`, `mplus_season_transitions`           |
+| Mythic+, history  | `mplus_archive_runs`, `mplus_archive_characters`                                              |
+| Raids             | `raids`, `guilds`, `bosses`                                                                    |
+| News              | `forum_posts`                                                                                 |
+| Internal          | `quota_windows`, `hidden_entries`                                                             |
 
 A few things to know before reading it:
 
@@ -143,15 +142,6 @@ A few things to know before reading it:
 - **News is a listing, newest first by `id`.** `forum_posts` holds the latest 500 Blue
   Tracker posts; `url` is relative to `https://us.forums.blizzard.com/en/wow`. Fetch a
   post's text from the forum when it is opened (`/posts/<id>.json`).
-- **Season rewards are one document per season, the same in every region.**
-  `pvp_season_rewards` is keyed by `seasonId`, the same id as `season_state` and
-  `archive_seasons` (the game's season count: 9 is Cataclysm's first), and covers seasons the
-  ladders do not. `mplus_season_rewards` is keyed by the `mplus_seasons` slug. Mounts carry
-  Blizzard's `mountId` and a render (`image`); sets carry their `pieces`, one per slot, each
-  with a public icon URL (no token needed) and the `displayId` a 3D model viewer takes. A season can have no sets or `elite: false` where the game has none
-  marked. `source: 'runtime'` means the service built it itself (any season after the seed);
-  `settledAt` is set once it is final, 14 days after the season ends. Until then it may still
-  grow.
 
 The field-by-field description of every collection is in [`SKILLS.md`](SKILLS.md) §5.
 
@@ -163,15 +153,15 @@ in production a job does it before each release, and the service only checks it.
 
 The service listens on port 3000. None of the endpoints are public in production.
 
-| Endpoint                      | Purpose                                                                                             |
-| ----------------------------- | --------------------------------------------------------------------------------------------------- |
-| `GET /health`                 | Is the process alive. Never touches a dependency                                                    |
-| `GET /health/ready`           | Should it receive traffic: database, upstreams, quotas, job progress. 503 only when MongoDB is down |
-| `GET /health/seasons`         | Current seasons and what the next purge would remove                                                |
-| `POST /characters/sync`       | Replace a tracked PvP character's ladders and profile                                               |
-| `POST /mplus/characters/sync` | Merge runs and profile into a tracked Mythic+ character                                             |
-| `POST /hidden`                | Hide or show a player (PvP and Mythic+, by region, realm and name) or a guild (by id)               |
-| `POST /admin/<job>`           | Run one cycle of a job now. Development only: every admin route answers 404 in production           |
+| Endpoint                          | Purpose                                                                             |
+| --------------------------------- | ----------------------------------------------------------------------------------- |
+| `GET /health`                     | Is the process alive. Never touches a dependency                                    |
+| `GET /health/ready`               | Should it receive traffic: database, upstreams, quotas, job progress. 503 only when MongoDB is down |
+| `GET /health/seasons`             | Current seasons and what the next purge would remove                                |
+| `POST /characters/sync`           | Replace a tracked PvP character's ladders and profile                               |
+| `POST /mplus/characters/sync`     | Merge runs and profile into a tracked Mythic+ character                             |
+| `POST /hidden`                    | Hide or show a player (PvP and Mythic+, by region, realm and name) or a guild (by id) |
+| `POST /admin/<job>`               | Run one cycle of a job now. Development only: every admin route answers 404 in production |
 
 The sync endpoints never create characters, and answer 409 while the job that owns those
 documents is running. Request shapes and rules are in [`SKILLS.md`](SKILLS.md) §7.
@@ -257,9 +247,9 @@ Dockerfile                 the production image
 
 ## Documentation
 
-| File                                   | For                                                                           |
-| -------------------------------------- | ----------------------------------------------------------------------------- |
-| `README.md`                            | This overview                                                                 |
+| File                                   | For                                                          |
+| -------------------------------------- | ------------------------------------------------------------ |
+| `README.md`                            | This overview                                                |
 | [`SKILLS.md`](SKILLS.md)               | The full technical reference, and the rules for AI agents working on the code |
-| [`deploy/README.md`](deploy/README.md) | Deploying and operating the service                                           |
-| [`.env.example`](.env.example)         | Every setting, explained                                                      |
+| [`deploy/README.md`](deploy/README.md) | Deploying and operating the service                          |
+| [`.env.example`](.env.example)         | Every setting, explained                                     |

@@ -6,7 +6,6 @@ import { MplusModule } from '../mplus/mplus.module.js';
 import { MplusArchiveModule } from '../mplus-archive/mplus-archive.module.js';
 import { MplusSeasonModule } from '../mplus-season/mplus-season.module.js';
 import { NewsModule } from '../news/news.module.js';
-import { RewardCatalogueModule } from '../reward-catalogue/reward-catalogue.module.js';
 import { RaidModule } from '../raid/raid.module.js';
 import { ProfileModule } from '../profile/profile.module.js';
 import { RepresentationModule } from '../representation/representation.module.js';
@@ -25,7 +24,6 @@ import { AdminController } from './admin.controller.js';
     RaidModule,
     MplusArchiveModule,
     NewsModule,
-    RewardCatalogueModule,
   ],
   controllers: [AdminController],
 })

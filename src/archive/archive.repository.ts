@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import type { AnyBulkWriteOperation } from 'mongodb';
+import { type AnyBulkWriteOperation, MongoBulkWriteError } from 'mongodb';
 
 import type { Bracket, Region } from '../blizzard/blizzard.constants.js';
 import { MongoService } from '../database/mongo.service.js';
+import type { SeasonAchievement } from '../rewards/season-achievement.entity.js';
 import {
   type ArchiveBracketDocument,
   type ArchiveEntryDocument,
@@ -16,6 +17,7 @@ import {
 } from '../database/collections.js';
 
 const BULK_CHUNK_SIZE = 1_000;
+const DUPLICATE_KEY = 11000;
 
 @Injectable()
 export class ArchiveRepository {
@@ -173,7 +175,8 @@ export class ArchiveRepository {
    * serve is not in the archive at all, and one still missing brackets gets
    * its rewards once those land — asking for either would spend a request on a
    * season with nothing to attach the cutoffs to. A season whose rewards were
-   * refused outright is not asked again.
+   * refused outright is not asked again. A season whose rewards were read
+   * before achievements were kept is read once more, for its achievements.
    */
   async seasonsAwaitingRewards(
     regions: readonly Region[],
@@ -184,8 +187,8 @@ export class ArchiveRepository {
           region: { $in: [...regions] },
           failedBrackets: { $size: 0 },
           unarchivable: { $ne: true },
-          rewardsFetchedAt: { $exists: false },
           rewardsFailed: { $exists: false },
+          $or: [{ rewardsFetchedAt: { $exists: false } }, { achievements: { $exists: false } }],
         },
         { projection: { _id: 0, seasonId: 1, region: 1 } },
       )
@@ -198,12 +201,73 @@ export class ArchiveRepository {
     seasonId: number,
     region: Region,
     rewards: readonly ArchiveSeasonReward[],
+    achievements: readonly SeasonAchievement[],
     fetchedAt: Date,
   ): Promise<void> {
     await this.seasons.updateOne(
       { seasonId, region },
-      { $set: { rewards: [...rewards], rewardsFetchedAt: fetchedAt } },
+      {
+        $set: {
+          rewards: [...rewards],
+          achievements: [...achievements],
+          achievementsSource: 'live',
+          rewardsFetchedAt: fetchedAt,
+        },
+      },
     );
+  }
+
+  /**
+   * Writes the achievements of seasons Blizzard does not cover, in every given
+   * region, marked `static`. A season with no marker yet gets one that says
+   * Blizzard will never serve it — which is true of every such season. A season
+   * whose achievements Blizzard did serve is left alone. Returns how many
+   * documents changed.
+   */
+  async recordStaticAchievements(
+    seasons: readonly { seasonId: number; achievements: readonly SeasonAchievement[] }[],
+    regions: readonly Region[],
+  ): Promise<number> {
+    const operations = seasons.flatMap((season) =>
+      regions.map<AnyBulkWriteOperation<ArchiveSeasonDocument>>((region) => ({
+        updateOne: {
+          filter: {
+            seasonId: season.seasonId,
+            region,
+            achievementsSource: { $ne: 'live' },
+          },
+          update: {
+            $set: { achievements: [...season.achievements], achievementsSource: 'static' },
+            $setOnInsert: {
+              startsAt: null,
+              endsAt: null,
+              brackets: 0,
+              entries: 0,
+              failedBrackets: [],
+              archivedAt: new Date(),
+              unarchivable: true,
+              lastError: 'Blizzard does not serve this season',
+            },
+          },
+          upsert: true,
+        },
+      })),
+    );
+    if (operations.length === 0) return 0;
+
+    try {
+      const result = await this.seasons.bulkWrite(operations, { ordered: false });
+
+      return result.upsertedCount + result.modifiedCount;
+    } catch (error) {
+      // A season Blizzard did serve fails the filter, so its upsert collides
+      // with the marker it has: that is the "left alone" case, not a failure.
+      if (!(error instanceof MongoBulkWriteError)) throw error;
+      const errors = Array.isArray(error.writeErrors) ? error.writeErrors : [error.writeErrors];
+      if (errors.some((writeError) => writeError.code !== DUPLICATE_KEY)) throw error;
+
+      return error.result.upsertedCount + error.result.modifiedCount;
+    }
   }
 
   /** Records that Blizzard refused a season's rewards, so it is not asked again. */

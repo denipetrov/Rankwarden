@@ -6,10 +6,11 @@ import { SeasonModule } from '../season/season.module.js';
 import { ArchiveRepository } from './archive.repository.js';
 import { ArchiveScheduler } from './archive.scheduler.js';
 import { ArchiveService } from './archive.service.js';
+import { LegacyAchievementsSeeder } from './legacy-achievements.seeder.js';
 
 @Module({
   imports: [BlizzardModule, SeasonModule, RewardsModule],
-  providers: [ArchiveRepository, ArchiveService, ArchiveScheduler],
+  providers: [ArchiveRepository, ArchiveService, ArchiveScheduler, LegacyAchievementsSeeder],
   exports: [ArchiveService],
 })
 export class ArchiveModule {}

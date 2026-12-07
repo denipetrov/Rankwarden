@@ -1,4 +1,5 @@
 import type { Region } from '../../blizzard/blizzard.constants.js';
+import type { SeasonAchievement } from '../../rewards/season-achievement.entity.js';
 import type { SeasonReward } from '../../rewards/season-reward.entity.js';
 
 /**
@@ -33,6 +34,11 @@ export interface SeasonStateDocument {
   rewards?: SeasonReward[];
   /** When `rewards` was last read from Blizzard. */
   rewardsFetchedAt?: Date;
+  /**
+   * The titles and mounts the season's achievements award, read with
+   * `rewards` and cleared with them on a rollover. The same in every region.
+   */
+  achievements?: SeasonAchievement[];
 }
 
 /** Audit record of one season retired from the live collections. */

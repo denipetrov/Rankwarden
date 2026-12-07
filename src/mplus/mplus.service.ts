@@ -21,6 +21,7 @@ import {
 import { RaiderIoApiError } from '../raiderio/http/raiderio-api.error.js';
 import { MplusSpecRepresentationService } from '../mplus-representation/mplus-spec-representation.service.js';
 import { MplusCutoffsService } from '../mplus-season/mplus-cutoffs.service.js';
+import { MplusRewardsService } from '../mplus-season/mplus-rewards.service.js';
 import {
   MplusSeasonService,
   type ResolvedMplusSeason,
@@ -131,6 +132,7 @@ export class MplusService {
     private readonly budget: RaiderIoBudget,
     private readonly representation: MplusSpecRepresentationService,
     private readonly cutoffs: MplusCutoffsService,
+    private readonly rewards: MplusRewardsService,
   ) {
     this.regions = byRegionPriority(config.get('RAIDERIO_REGIONS', { infer: true }));
     this.concurrency = config.get('RAIDERIO_CONCURRENCY', { infer: true });
@@ -545,6 +547,17 @@ export class MplusService {
     } catch (error) {
       this.logger.error(
         `Could not read Mythic+ cutoffs: ${describeError(error)}`,
+        errorStack(error),
+      );
+    }
+
+    // The season's titles and mounts, from Blizzard; re-read every pass, as
+    // Blizzard adds a season's achievements over its first weeks.
+    try {
+      await this.rewards.recordLive(current);
+    } catch (error) {
+      this.logger.error(
+        `Could not read Mythic+ season rewards: ${describeError(error)}`,
         errorStack(error),
       );
     }

@@ -387,9 +387,11 @@ export class ArchiveService {
         return 'failed';
       }
 
-      // Anything else — a timeout, a 5xx, an empty body, or a spec whose class
-      // could not be looked up (`SpecLookupError`) — could be a blip. Recorded
-      // without the class, a spec's reward would be dropped for good.
+      // Anything else — a timeout, a 5xx, an empty body, a spec whose class
+      // could not be looked up (`SpecLookupError`) or an achievement that could
+      // not be read (`AchievementLookupError`) — could be a blip. Recorded
+      // without them, a spec's reward or the season's mounts would be lost for
+      // good.
       this.logger.warn(
         `Could not fetch rewards for season ${seasonId} ${region}: ${describeError(error)}; ` +
           'will retry',
@@ -397,7 +399,7 @@ export class ArchiveService {
       return 'pending';
     }
 
-    const { rewards, unmatched } = fetched;
+    const { rewards, unmatched, achievements } = fetched;
 
     if (unmatched.length > 0) {
       this.logger.warn(
@@ -406,7 +408,7 @@ export class ArchiveService {
       );
     }
 
-    await this.repository.recordRewards(seasonId, region, rewards, new Date());
+    await this.repository.recordRewards(seasonId, region, rewards, achievements, new Date());
 
     return 'fetched';
   }

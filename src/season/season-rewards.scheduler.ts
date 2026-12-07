@@ -97,7 +97,11 @@ export class SeasonRewardsScheduler implements OnApplicationBootstrap, OnModuleD
       const ladders = (await this.pvpApi.getBrackets(region, season.id)).filter(
         isIngestableBracket,
       );
-      const { rewards, unmatched } = await this.seasonRewards.fetch(region, season.id, ladders);
+      const { rewards, unmatched, achievements } = await this.seasonRewards.fetch(
+        region,
+        season.id,
+        ladders,
+      );
 
       if (unmatched.length > 0) {
         this.logger.warn(
@@ -106,7 +110,13 @@ export class SeasonRewardsScheduler implements OnApplicationBootstrap, OnModuleD
         );
       }
 
-      const recorded = await this.state.recordRewards(region, season.id, rewards, new Date());
+      const recorded = await this.state.recordRewards(
+        region,
+        season.id,
+        rewards,
+        achievements,
+        new Date(),
+      );
 
       // Only possible if the season rolled over while this was reading: the
       // cutoffs belong to the season that just ended, so they are not kept.
@@ -115,7 +125,10 @@ export class SeasonRewardsScheduler implements OnApplicationBootstrap, OnModuleD
         return;
       }
 
-      this.logger.log(`Season ${season.id} ${region}: ${rewards.length} reward cutoffs recorded`);
+      this.logger.log(
+        `Season ${season.id} ${region}: ${rewards.length} reward cutoffs and ` +
+          `${achievements.length} achievement reward(s) recorded`,
+      );
     } catch (error) {
       // A season's first days can answer 404 before Blizzard publishes cutoffs.
       this.logger.warn(

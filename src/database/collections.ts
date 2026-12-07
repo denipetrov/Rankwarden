@@ -105,17 +105,6 @@ export const QUOTA_WINDOWS_COLLECTION = 'quota_windows';
 /** The players and guilds hidden from readers, which every write consults. */
 export const HIDDEN_ENTRIES_COLLECTION = 'hidden_entries';
 
-// ------------------------------------------------------------ Season rewards
-
-/**
- * What each PvP season awarded beyond its titles: the Gladiator and Vicious
- * mounts and the class sets. One document per season, from season 1.
- */
-export const PVP_SEASON_REWARDS_COLLECTION = 'pvp_season_rewards';
-
-/** What each Mythic+ season's achievements awarded: titles and mounts. */
-export const MPLUS_SEASON_REWARDS_COLLECTION = 'mplus_season_rewards';
-
 // ----------------------------------------------------------------------- News
 
 /** The latest Blizzard posts from the forums' Blue Tracker, at most 500. */
@@ -151,7 +140,5 @@ export const ALL_COLLECTIONS: readonly string[] = [
   BOSSES_COLLECTION,
   QUOTA_WINDOWS_COLLECTION,
   HIDDEN_ENTRIES_COLLECTION,
-  PVP_SEASON_REWARDS_COLLECTION,
-  MPLUS_SEASON_REWARDS_COLLECTION,
   FORUM_POSTS_COLLECTION,
 ];

@@ -61,11 +61,11 @@ export class FakeBlizzard {
   budget?: QuotaBudget;
   peakInFlight = 0;
   /**
-   * Static game data by path — mounts, achievements, renders — for the reward
-   * catalogue. Anything not listed answers 404, as Blizzard does for an id it
-   * does not know.
+   * Static achievement and mount data — achievements, their categories, the
+   * achievement and mount indexes — served by path as is. One not here is a 404,
+   * which the client reads as "Blizzard does not know it".
    */
-  readonly gameData = new Map<string, unknown>();
+  readonly staticData = new Map<string, unknown>();
   private inFlight = 0;
 
   constructor(private readonly world: World) {}
@@ -103,7 +103,11 @@ export class FakeBlizzard {
 
       if (this.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.delayMs));
 
-      const payload = this.route(region as WorldRegion, path);
+      const payload =
+        options.namespace === 'static' &&
+        /^data\/wow\/(achievement|mount|media\/creature-display)/.test(path)
+          ? this.routeStatic(path)
+          : this.route(region as WorldRegion, path);
 
       // Mirrors the real client, which rejects an empty body as a transport
       // failure rather than letting `''` travel on to fail at the zod boundary
@@ -128,13 +132,15 @@ export class FakeBlizzard {
     }
   }
 
+  private routeStatic(path: string): unknown {
+    if (!this.staticData.has(path)) throw this.error(404, path, `no static data for ${path}`);
+    return this.staticData.get(path);
+  }
+
   private route(region: WorldRegion, path: string): unknown {
     if (!this.world.regions.includes(region)) {
       throw this.error(404, path, `region ${region} is not in this world`);
     }
-
-    const gameData = this.gameData.get(path);
-    if (gameData !== undefined) return this.serve(region, `gameData:${path}`, path, () => gameData);
 
     if (/^data\/wow\/pvp-season\/index$/.test(path)) {
       return this.serve(region, 'index', path, () => this.world.seasonIndex(region));
