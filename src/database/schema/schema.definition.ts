@@ -37,6 +37,10 @@ import { SEASON_STATE_INDEXES, SEASON_TRANSITIONS_INDEXES } from '../../season/s
 import { HIDDEN_ENTRIES_INDEXES } from '../../hidden/hidden.indexes.js';
 import { FORUM_POSTS_INDEXES } from '../../news/news.indexes.js';
 import {
+  MPLUS_SEASON_REWARDS_INDEXES,
+  PVP_SEASON_REWARDS_INDEXES,
+} from '../../reward-catalogue/reward-catalogue.indexes.js';
+import {
   ARCHIVE_BRACKETS_COLLECTION,
   ARCHIVE_ENTRIES_COLLECTION,
   ARCHIVE_SEASONS_COLLECTION,
@@ -56,6 +60,8 @@ import {
   QUOTA_WINDOWS_COLLECTION,
   HIDDEN_ENTRIES_COLLECTION,
   FORUM_POSTS_COLLECTION,
+  MPLUS_SEASON_REWARDS_COLLECTION,
+  PVP_SEASON_REWARDS_COLLECTION,
   RAIDS_COLLECTION,
   RATING_COLLECTIONS,
   SEASON_STATE_COLLECTION,
@@ -132,5 +138,7 @@ export const DATABASE_SCHEMA: readonly CollectionSchema[] = [
   // so that every collection the service writes to is one the schema step made.
   { collection: QUOTA_WINDOWS_COLLECTION, indexes: [] },
   { collection: HIDDEN_ENTRIES_COLLECTION, indexes: HIDDEN_ENTRIES_INDEXES },
+  { collection: PVP_SEASON_REWARDS_COLLECTION, indexes: PVP_SEASON_REWARDS_INDEXES },
+  { collection: MPLUS_SEASON_REWARDS_COLLECTION, indexes: MPLUS_SEASON_REWARDS_INDEXES },
   { collection: FORUM_POSTS_COLLECTION, indexes: FORUM_POSTS_INDEXES },
 ];

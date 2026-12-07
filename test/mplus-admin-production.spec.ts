@@ -47,16 +47,26 @@ describe('Mythic+ admin routes in production', () => {
   });
 
   it.each(MPLUS_ROUTES)('M12.6 POST %s is not found, and does nothing', async (route) => {
+    // Counted before and after rather than expected empty: the reward
+    // catalogue's checked-in seasons (`mplus_season_rewards`) load at boot.
+    const collections = (await db.listCollections({}, { nameOnly: true }).toArray())
+      .map((collection) => collection.name)
+      .filter((name) => name.startsWith('mplus_') || name === 'raids' || name === 'guilds');
+    const counts = async () =>
+      Object.fromEntries(
+        await Promise.all(
+          collections.map(async (name) => [name, await db.collection(name).countDocuments()]),
+        ),
+      );
+    const before = await counts();
+
     const response = await postJson(app.url(), route);
 
     expect(response.status).toBe(404);
     expect(app.raiderIo.requests, 'no Raider.io request').toEqual([]);
-
-    const collections = (await db.listCollections({}, { nameOnly: true }).toArray())
-      .map((collection) => collection.name)
-      .filter((name) => name.startsWith('mplus_') || name === 'raids' || name === 'guilds');
-    for (const name of collections) {
-      expect(await db.collection(name).countDocuments(), `${name} is untouched`).toBe(0);
+    expect(await counts(), 'every collection untouched').toEqual(before);
+    for (const name of collections.filter((name) => name !== 'mplus_season_rewards')) {
+      expect(before[name], `${name} starts empty`).toBe(0);
     }
   });
 });

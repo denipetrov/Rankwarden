@@ -16,6 +16,7 @@ export const RunKind = {
   RaidCatalogue: 'raid-catalogue',
   RaidRankings: 'raid-rankings',
   News: 'news',
+  RewardCatalogue: 'reward-catalogue',
   Snapshot: 'snapshot',
   SeasonRewards: 'season-rewards',
   Transition: 'transition',

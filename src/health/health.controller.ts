@@ -20,6 +20,7 @@ import { MplusArchiveService } from '../mplus-archive/mplus-archive.service.js';
 import { MplusSeasonTransitionService } from '../mplus-season/mplus-season-transition.service.js';
 import { MplusSeasonService } from '../mplus-season/mplus-season.service.js';
 import { NewsService } from '../news/news.service.js';
+import { RewardCatalogueService } from '../reward-catalogue/reward-catalogue.service.js';
 import { RaidCatalogueService } from '../raid/raid-catalogue.service.js';
 import { RaidRankingsService } from '../raid/raid-rankings.service.js';
 import { SeasonService } from '../season/season.service.js';
@@ -59,6 +60,7 @@ export class HealthController {
     private readonly raidCatalogue: RaidCatalogueService,
     private readonly raidRankings: RaidRankingsService,
     private readonly news: NewsService,
+    private readonly rewardCatalogue: RewardCatalogueService,
   ) {
     // The host, never the URI: a connection string carries its password in
     // userinfo and this endpoint is unauthenticated.
@@ -149,6 +151,13 @@ export class HealthController {
           failingRegions: this.dependencies.failingRegionsFor(UpstreamProvider.BlizzardForum),
           regions: this.dependencies.byRegion(UpstreamProvider.BlizzardForum),
         },
+        // Reported, never judged: read only while a season is missing from the
+        // reward catalogue, and every season already in it still serves.
+        wago: {
+          status: this.dependencies.statusFor(UpstreamProvider.Wago),
+          failingRegions: this.dependencies.failingRegionsFor(UpstreamProvider.Wago),
+          regions: this.dependencies.byRegion(UpstreamProvider.Wago),
+        },
       },
       jobs: this.jobs(),
       staleSweep,
@@ -200,6 +209,8 @@ export class HealthController {
       raidRankings: this.raidRankings.lastStatus.lastRun,
       // From memory, and reported rather than judged, like the raid jobs.
       news: this.news.lastStatus,
+      // Likewise: a season it lacks still has its titles and cutoffs.
+      rewardCatalogue: this.rewardCatalogue.lastStatus,
       warmedUp: this.coordinator.isWarmedUp,
       lastSweep: last
         ? {

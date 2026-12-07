@@ -17,6 +17,11 @@ export const UpstreamProvider = {
   RaiderIoRankings: 'raiderioRankings',
   /** The forums' Blue Tracker, read for the news feed. Reported, never judged. */
   BlizzardForum: 'blizzardForum',
+  /**
+   * wago.tools, read for the game data tables behind the season reward
+   * catalogue, and only while a season is missing from it. Reported, never judged.
+   */
+  Wago: 'wago',
 } as const;
 export type UpstreamProvider = (typeof UpstreamProvider)[keyof typeof UpstreamProvider];
 

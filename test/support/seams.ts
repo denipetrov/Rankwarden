@@ -3,6 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import { ArchiveScheduler } from '../../src/archive/archive.scheduler.js';
 import { LeaderboardScheduler } from '../../src/leaderboard/leaderboard.scheduler.js';
 import { NewsScheduler } from '../../src/news/news.scheduler.js';
+import { RewardCatalogueScheduler } from '../../src/reward-catalogue/reward-catalogue.scheduler.js';
 import { MplusScheduler } from '../../src/mplus/mplus.scheduler.js';
 import { MplusArchiveScheduler } from '../../src/mplus-archive/mplus-archive.scheduler.js';
 import { MplusSeasonTransitionScheduler } from '../../src/mplus-season/mplus-season-transition.scheduler.js';
@@ -39,6 +40,7 @@ export function schedulerSeams(app: INestApplication): Settleable[] {
     RaidCatalogueScheduler,
     RaidRankingsScheduler,
     NewsScheduler,
+    RewardCatalogueScheduler,
     SeasonScheduler,
     SeasonRewardsScheduler,
     SeasonTransitionScheduler,

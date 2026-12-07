@@ -60,6 +60,12 @@ export class FakeBlizzard {
    */
   budget?: QuotaBudget;
   peakInFlight = 0;
+  /**
+   * Static game data by path — mounts, achievements, renders — for the reward
+   * catalogue. Anything not listed answers 404, as Blizzard does for an id it
+   * does not know.
+   */
+  readonly gameData = new Map<string, unknown>();
   private inFlight = 0;
 
   constructor(private readonly world: World) {}
@@ -126,6 +132,9 @@ export class FakeBlizzard {
     if (!this.world.regions.includes(region)) {
       throw this.error(404, path, `region ${region} is not in this world`);
     }
+
+    const gameData = this.gameData.get(path);
+    if (gameData !== undefined) return this.serve(region, `gameData:${path}`, path, () => gameData);
 
     if (/^data\/wow\/pvp-season\/index$/.test(path)) {
       return this.serve(region, 'index', path, () => this.world.seasonIndex(region));
