@@ -64,13 +64,24 @@ function tables(extra: { Mount?: CsvRow[]; TransmogSet?: CsvRow[] } = {}) {
       ...(extra.TransmogSet ?? []),
     ],
     TransmogSetItem: [
-      { TransmogSetID: '5733', ItemModifiedAppearanceID: '1' },
-      { TransmogSetID: '5733', ItemModifiedAppearanceID: '2' },
-      { TransmogSetID: '5733', ItemModifiedAppearanceID: '2' },
+      { TransmogSetID: '5733', ItemModifiedAppearanceID: '1', Flags: '1' },
+      { TransmogSetID: '5733', ItemModifiedAppearanceID: '2', Flags: '0' },
+      { TransmogSetID: '5733', ItemModifiedAppearanceID: '2', Flags: '0' },
+      { TransmogSetID: '5733', ItemModifiedAppearanceID: '3', Flags: '1' },
+      // An appearance the tables do not have: left out.
+      { TransmogSetID: '5733', ItemModifiedAppearanceID: '4', Flags: '1' },
     ],
     ItemModifiedAppearance: [
-      { ID: '1', ItemID: '270002' },
-      { ID: '2', ItemID: '270001' },
+      { ID: '1', ItemID: '270002', ItemAppearanceID: '10' },
+      { ID: '2', ItemID: '270001', ItemAppearanceID: '11' },
+      { ID: '3', ItemID: '270003', ItemAppearanceID: '11' },
+      { ID: '4', ItemID: '270004', ItemAppearanceID: '99' },
+    ],
+    ItemAppearance: [
+      // Chest, with no icon in the game data.
+      { ID: '10', DisplayType: '3', ItemDisplayInfoID: '730378', DefaultIconFileDataID: '0' },
+      // Head.
+      { ID: '11', DisplayType: '0', ItemDisplayInfoID: '731372', DefaultIconFileDataID: '7515797' },
     ],
   });
 }
@@ -138,8 +149,11 @@ describe('game tables', () => {
         Mount: [{ ID: '1', Name_lang: 'x', SourceText_lang: '' }],
         Achievement: [{ ID: '1', Title_lang: 'x', Reward_lang: '' }],
         TransmogSet: [set(1, 'x', 1)],
-        TransmogSetItem: [{ TransmogSetID: '1', ItemModifiedAppearanceID: '1' }],
-        ItemModifiedAppearance: [{ ID: '1', ItemID: '1' }],
+        TransmogSetItem: [{ TransmogSetID: '1', ItemModifiedAppearanceID: '1', Flags: '0' }],
+        ItemModifiedAppearance: [{ ID: '1', ItemID: '1', ItemAppearanceID: '1' }],
+        ItemAppearance: [
+          { ID: '1', DisplayType: '0', ItemDisplayInfoID: '1', DefaultIconFileDataID: '1' },
+        ],
       }),
     ).toThrow(/Mount has no SourceSpellID/);
   });
@@ -186,14 +200,25 @@ describe('PvP seasons', () => {
         name: "Venomous Gladiator's Plate Armor",
         elite: true,
         classes: [{ id: 1, name: 'Warrior' }],
-        itemIds: [270001, 270002],
+        // One piece per appearance, in paper-doll order; the item the set is
+        // collected through first.
+        pieces: [
+          {
+            slot: 'HEAD',
+            appearanceId: 11,
+            displayId: 731372,
+            icon: 'https://render.worldofwarcraft.com/us/icons/56/7515797.jpg',
+            itemIds: [270003, 270001],
+          },
+          { slot: 'CHEST', appearanceId: 10, displayId: 730378, icon: null, itemIds: [270002] },
+        ],
       },
       {
         transmogSetId: 5789,
         name: "Venomous Gladiator's Chain Armor",
         elite: true,
         classes: [{ id: 3, name: 'Hunter' }],
-        itemIds: [],
+        pieces: [],
       },
     ]);
     expect(isCompletePvpSeason(season)).toBe(true);

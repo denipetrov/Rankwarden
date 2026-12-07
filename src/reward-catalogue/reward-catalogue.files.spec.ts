@@ -39,11 +39,15 @@ describe('checked-in reward catalogue', () => {
     }
   });
 
-  it('gives every set at least one class and its items', () => {
+  it('gives every set at least one class and its pieces, each with a display id', () => {
     for (const season of pvp) {
       for (const set of season.sets) {
         expect(set.classes.length, `${season.seasonId} ${set.name}`).toBeGreaterThan(0);
-        expect(set.itemIds.length, `${season.seasonId} ${set.name}`).toBeGreaterThan(0);
+        expect(set.pieces.length, `${season.seasonId} ${set.name}`).toBeGreaterThan(0);
+        expect(
+          set.pieces.every((piece) => piece.displayId > 0),
+          `${season.seasonId} ${set.name}`,
+        ).toBe(true);
       }
     }
   });

@@ -17,7 +17,7 @@ import type { WagoApi } from './wago.api.js';
 
 vi.mock('./game-tables.js', async (original) => ({
   ...(await original<typeof GameTables>()),
-  buildGameTables: () => ({ mounts: [], transmogSets: [], itemsBySet: new Map() }),
+  buildGameTables: () => ({ mounts: [], transmogSets: [], piecesBySet: new Map() }),
 }));
 
 const built = vi.hoisted(() => ({ mplus: [] as unknown[] }));

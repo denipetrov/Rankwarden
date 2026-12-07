@@ -151,7 +151,7 @@ function setsFor(identity: PvpSeasonIdentity, tables: GameTables, notes: string[
         name: set.name,
         elite: set.descriptionId === ELITE_DESCRIPTION,
         classes,
-        itemIds: [...new Set(tables.itemsBySet.get(set.id) ?? [])].sort((a, b) => a - b),
+        pieces: tables.piecesBySet.get(set.id) ?? [],
       };
     })
     .sort((a, b) => (a.classes[0]?.id ?? 99) - (b.classes[0]?.id ?? 99));

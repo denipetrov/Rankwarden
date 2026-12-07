@@ -25,7 +25,30 @@ const setSchema = z.object({
   name: z.string().min(1),
   elite: z.boolean(),
   classes: z.array(z.object({ id: z.number().int().min(1), name: z.string().min(1) })),
-  itemIds: z.array(z.number().int().positive()),
+  pieces: z.array(
+    z.object({
+      slot: z.enum([
+        'HEAD',
+        'SHOULDER',
+        'BACK',
+        'CHEST',
+        'SHIRT',
+        'TABARD',
+        'WRIST',
+        'HANDS',
+        'WAIST',
+        'LEGS',
+        'FEET',
+        'MAIN_HAND',
+        'RANGED',
+        'OFF_HAND',
+      ]),
+      appearanceId: z.number().int().positive(),
+      displayId: z.number().int().nonnegative(),
+      icon: z.url().nullable(),
+      itemIds: z.array(z.number().int().positive()).min(1),
+    }),
+  ),
 });
 
 export const pvpCatalogueSeasonSchema = z.object({

@@ -7,6 +7,10 @@
  * seasons Rankwarden has no ladders for (PvP before Legion's fourth season).
  */
 
+import type { RewardSetPiece } from './game-tables.js';
+
+export type { RewardSetPiece, RewardSlot } from './game-tables.js';
+
 /** Where a catalogue season came from. */
 export type RewardCatalogueSource =
   /** The reviewed file in the repository, `src/reward-catalogue/data/`. */
@@ -42,8 +46,11 @@ export interface RewardSet {
    * the season's sets were per armour type (Battle for Azeroth, early Shadowlands).
    */
   classes: { id: number; name: string }[];
-  /** The items making up the appearance, for icons via Blizzard's item media. */
-  itemIds: number[];
+  /**
+   * One per appearance, in paper-doll order: the slot, an icon to show, and
+   * the display id a 3D model viewer takes for that slot.
+   */
+  pieces: RewardSetPiece[];
 }
 
 /** `pvp_season_rewards`: one document per PvP season. */

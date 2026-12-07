@@ -147,8 +147,8 @@ A few things to know before reading it:
   `pvp_season_rewards` is keyed by `seasonId`, the same id as `season_state` and
   `archive_seasons` (the game's season count: 9 is Cataclysm's first), and covers seasons the
   ladders do not. `mplus_season_rewards` is keyed by the `mplus_seasons` slug. Mounts carry
-  Blizzard's `mountId` and a render (`image`); sets carry their items, whose icons come from
-  Blizzard's item media. A season can have no sets or `elite: false` where the game has none
+  Blizzard's `mountId` and a render (`image`); sets carry their `pieces`, one per slot, each
+  with a public icon URL (no token needed) and the `displayId` a 3D model viewer takes. A season can have no sets or `elite: false` where the game has none
   marked. `source: 'runtime'` means the service built it itself (any season after the seed);
   `settledAt` is set once it is final, 14 days after the season ends. Until then it may still
   grow.

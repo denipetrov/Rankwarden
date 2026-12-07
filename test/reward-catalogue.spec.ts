@@ -66,12 +66,16 @@ function seedNextSeason(wago: FakeWago): void {
     },
   ]);
   wago.tables.set('TransmogSetItem', [
-    { TransmogSetID: 6001, ItemModifiedAppearanceID: 1 },
-    { TransmogSetID: 6002, ItemModifiedAppearanceID: 2 },
+    { TransmogSetID: 6001, ItemModifiedAppearanceID: 1, Flags: 1 },
+    { TransmogSetID: 6002, ItemModifiedAppearanceID: 2, Flags: 1 },
   ]);
   wago.tables.set('ItemModifiedAppearance', [
-    { ID: 1, ItemID: 280001 },
-    { ID: 2, ItemID: 280002 },
+    { ID: 1, ItemID: 280001, ItemAppearanceID: 140001 },
+    { ID: 2, ItemID: 280002, ItemAppearanceID: 140002 },
+  ]);
+  wago.tables.set('ItemAppearance', [
+    { ID: 140001, DisplayType: 3, ItemDisplayInfoID: 790001, DefaultIconFileDataID: 8000001 },
+    { ID: 140002, DisplayType: 0, ItemDisplayInfoID: 790002, DefaultIconFileDataID: 8000002 },
   ]);
 }
 
@@ -194,14 +198,22 @@ describe('Season reward catalogue', () => {
             name: "Twilight Gladiator's Plate Armor",
             elite: true,
             classes: [{ id: 1, name: 'Warrior' }],
-            itemIds: [280001],
+            pieces: [
+              {
+                slot: 'CHEST',
+                appearanceId: 140001,
+                displayId: 790001,
+                icon: 'https://render.worldofwarcraft.com/us/icons/56/8000001.jpg',
+                itemIds: [280001],
+              },
+            ],
           },
           {
             transmogSetId: 6002,
             name: "Twilight Gladiator's Silk Armor",
             elite: true,
             classes: [{ id: 8, name: 'Mage' }],
-            itemIds: [280002],
+            pieces: [expect.objectContaining({ slot: 'HEAD', displayId: 790002 })],
           },
         ],
         source: 'runtime',
@@ -210,7 +222,14 @@ describe('Season reward catalogue', () => {
       },
     );
     expect(new Set(wago.requests)).toEqual(
-      new Set(['Mount', 'Achievement', 'TransmogSet', 'TransmogSetItem', 'ItemModifiedAppearance']),
+      new Set([
+        'Mount',
+        'Achievement',
+        'TransmogSet',
+        'TransmogSetItem',
+        'ItemModifiedAppearance',
+        'ItemAppearance',
+      ]),
     );
     // Static data, in the static namespace.
     expect(

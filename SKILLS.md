@@ -2048,7 +2048,12 @@ catalogue cover seasons 1–21, for which Blizzard serves no ladders.
     creatureDisplayId: 139090, image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-139090.jpg' },
   viciousMounts: [ /* same shape, faction ALLIANCE and HORDE; Shadowlands on, else [] */ ],
   sets: [{ transmogSetId: 5733, name: "Venomous Gladiator's Plate Armor", elite: true,
-    classes: [{ id: 1, name: 'Warrior' }], itemIds: [ /* the items, for icons */ ] }],
+    classes: [{ id: 1, name: 'Warrior' }],
+    pieces: [                                 // one per appearance, paper-doll order
+      { slot: 'HEAD', appearanceId: 127997, displayId: 731372,
+        icon: 'https://render.worldofwarcraft.com/us/icons/56/7515797.jpg',
+        itemIds: [270811, 270812] },          // the set's own item first
+      … ] }],
   source: 'catalogue',                        // or 'runtime'
   updatedAt,
 }
@@ -2067,7 +2072,12 @@ catalogue cover seasons 1–21, for which Blizzard serves no ladders.
 - **Two sources, because Blizzard's Web API lacks most of it.** It has no transmog sets at
   all, does not say which season a Vicious mount belongs to, and serves nothing before its
   first PvP season. The game's own data tables do, and wago.tools publishes them as CSV
-  (`Mount`, `Achievement`, `TransmogSet`, `TransmogSetItem`, `ItemModifiedAppearance`).
+  (`Mount`, `Achievement`, `TransmogSet`, `TransmogSetItem`, `ItemModifiedAppearance`,
+  `ItemAppearance`). A set's pieces come from the last three: one per appearance, its slot
+  from `ItemAppearance.DisplayType`, `displayId` (`ItemDisplayInfoID`, what a 3D model
+  viewer takes per slot) and `icon` from `DefaultIconFileDataID` on Blizzard's public render
+  CDN (`render.worldofwarcraft.com/us/icons/56/<fileId>.jpg`, no token). No Blizzard
+  request is spent on them.
   Blizzard supplies each mount's faction and render, and the Mythic+ season achievements
   (category 15272).
 - **The rules** (`reward-catalogue.builder.ts`): the Gladiator mount is "&lt;prefix&gt;
