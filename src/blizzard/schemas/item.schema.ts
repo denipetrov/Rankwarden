@@ -22,8 +22,10 @@ export const itemSearchSchema = z.object({
 
 /**
  * GET /data/wow/item/{itemId} (static namespace), only what the Gladiator sets
- * use: the classes allowed to use it (`playable_classes`, absent when any can)
- * and the line Blizzard shows under its name ("Legion Season 1 & 2 Elite").
+ * use: the classes allowed to use it (`playable_classes`, absent when any can),
+ * the line Blizzard shows under its name ("Legion Season 1 & 2 Elite") and its
+ * Use text ("Use: Collect the appearances of the Gladiator's and Merciless
+ * Gladiator's weapons sets.").
  */
 export const itemSchema = z.object({
   id: z.number().int(),
@@ -36,6 +38,7 @@ export const itemSchema = z.object({
         })
         .optional(),
       name_description: z.object({ display_string: z.string() }).optional(),
+      spells: z.array(z.object({ description: z.string().nullish() })).default([]),
     })
     .optional(),
 });

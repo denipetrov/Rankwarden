@@ -712,7 +712,8 @@ export const envSchema = z.object({
 
   /**
    * Keeps the PvP Gladiator sets in `gear`: Blizzard's "Ensemble: [Elite ]<Prefix>
-   * Gladiator's …" items, each with its classes and seasons. Off by default like every job added after
+   * Gladiator's …" (armor) and "Arsenal: …" (weapons) items, each with its
+   * classes and seasons. Off by default like every job added after
    * the first release, so a deployment opts in.
    */
   GEAR_ENABLED: z
@@ -720,7 +721,7 @@ export const envSchema = z.object({
     .default('false')
     .transform((value) => value === 'true'),
   /**
-   * How often Blizzard's item search is walked for new Gladiator sets: about three
+   * How often Blizzard's item search is walked for new Gladiator sets: about four
    * requests, plus one per set not stored yet. The first run comes once the
    * first sweep and enrichment pass are done.
    */

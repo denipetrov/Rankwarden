@@ -19,6 +19,9 @@ const VENOMOUS_WARRIOR = 278_653;
 const NOT_SERVED = 278_700;
 const CRUEL_RATED = 149_010;
 const CRUEL_HONOR = 149_020;
+const FIRST_WEAPONS = 146_651;
+const VENOMOUS_ELITE_WEAPONS = 278_654;
+const VENOMOUS_HONOR_WEAPONS = 278_621;
 
 /** A season's stored achievements: its prefixed Gladiator title, named with its label. */
 const achievements = (prefix: string, label: string, id: number) => [
@@ -44,7 +47,7 @@ const achievements = (prefix: string, label: string, id: number) => [
  * Blizzard's ensembles: more than one search window of ordinary ones (so the
  * walk has to move on by id range to reach the Gladiator sets), then the
  * Gladiator and Elite sets, one of which Blizzard lists but will not serve,
- * and an honor set, which is not one.
+ * and an honor set, which is not one; and the arsenals, the same way.
  */
 function seedItems(harness: TestApp): void {
   const { searchableItems, staticData } = harness.blizzard;
@@ -60,6 +63,10 @@ function seedItems(harness: TestApp): void {
     { id: VENOMOUS_WARRIOR, name: "Ensemble: Elite Venomous Gladiator's Warrior Armor" },
     { id: NOT_SERVED, name: "Ensemble: Elite Venomous Gladiator's Mage Armor" },
     { id: 300_000, name: 'Elite Gladiator Shoulders' },
+    { id: FIRST_WEAPONS, name: "Arsenal: Gladiator's Weapons" },
+    { id: VENOMOUS_ELITE_WEAPONS, name: "Arsenal: Elite Venomous Gladiator's Weapons" },
+    { id: VENOMOUS_HONOR_WEAPONS, name: "Arsenal: Venomous Aspirant's Weapons" },
+    { id: 300_001, name: 'Arsenal: Hellbloom Sword' },
   );
 
   const item = (id: number, name: string, classes: [number, string][], description: string) => ({
@@ -85,6 +92,24 @@ function seedItems(harness: TestApp): void {
       ),
     );
   }
+  // Arsenals name no class.
+  staticData.set(`data/wow/item/${FIRST_WEAPONS}`, {
+    id: FIRST_WEAPONS,
+    name: "Arsenal: Gladiator's Weapons",
+    preview_item: {
+      spells: [
+        {
+          description:
+            "Use: Collect the appearances of the Gladiator's and Merciless Gladiator's weapons sets.",
+        },
+      ],
+    },
+  });
+  staticData.set(`data/wow/item/${VENOMOUS_ELITE_WEAPONS}`, {
+    id: VENOMOUS_ELITE_WEAPONS,
+    name: "Arsenal: Elite Venomous Gladiator's Weapons",
+    preview_item: { name_description: { display_string: 'Midnight Season 2' } },
+  });
   staticData.set(
     `data/wow/item/${FIRST_PLATE}`,
     item(FIRST_PLATE, "Ensemble: Gladiator's Plate Armor", [[1, 'Warrior']], 'Season 1'),
@@ -160,10 +185,11 @@ describe('Gladiator sets', () => {
     harness.blizzard.reset();
     const result = await harness.app.get(GearService).refresh();
 
-    expect(result).toEqual({ listed: 6, added: 5, updated: 0, unplaced: 1, missing: 1 });
-    // Two windows: the first is full (1,000), the second reaches the Gladiator sets.
-    expect(harness.blizzard.countMatching('data/wow/search/item')).toBe(2);
+    expect(result).toEqual({ listed: 8, added: 7, updated: 0, unplaced: 2, missing: 1 });
+    // Ensembles in two windows (the first is full, 1,000), arsenals in one.
+    expect(harness.blizzard.countMatching('data/wow/search/item')).toBe(3);
     expect(harness.blizzard.countMatching(`data/wow/item/${CRUEL_HONOR}`)).toBe(0);
+    expect(harness.blizzard.countMatching(`data/wow/item/${VENOMOUS_HONOR_WEAPONS}`)).toBe(0);
     expect(await gear()).toEqual([
       {
         id: FIRST_PLATE,
@@ -173,6 +199,18 @@ describe('Gladiator sets', () => {
         // No prefix: "Season 1", the overall number, places it.
         seasonIds: [1],
         description: 'Season 1',
+        useText: null,
+      },
+      // No prefix and no description: its Use text names the plain Gladiator's set.
+      {
+        id: FIRST_WEAPONS,
+        type: 'gladiator-weapons',
+        name: "Arsenal: Gladiator's Weapons",
+        classes: [],
+        seasonIds: [1],
+        description: null,
+        useText:
+          "Use: Collect the appearances of the Gladiator's and Merciless Gladiator's weapons sets.",
       },
       {
         id: CRUEL_SATIN,
@@ -182,6 +220,7 @@ describe('Gladiator sets', () => {
         // "Legion Season 3 & 4": only season 3 (21) is stored yet.
         seasonIds: [21],
         description: 'Legion Season 3 & 4 Elite',
+        useText: null,
       },
       expect.objectContaining({ id: CRUEL_SATIN_TWIN, seasonIds: [21] }),
       expect.objectContaining({ id: CRUEL_RATED, type: 'gladiator-set', seasonIds: [21] }),
@@ -190,6 +229,12 @@ describe('Gladiator sets', () => {
         classes: [{ id: 1, name: 'Warrior' }],
         seasonIds: [],
         description: 'Midnight Season 2',
+      }),
+      expect.objectContaining({
+        id: VENOMOUS_ELITE_WEAPONS,
+        type: 'elite-weapons',
+        classes: [],
+        seasonIds: [],
       }),
     ]);
   });
@@ -208,7 +253,7 @@ describe('Gladiator sets', () => {
     harness.blizzard.reset();
     const result = await harness.app.get(GearService).refresh();
 
-    expect(result).toEqual({ listed: 6, added: 0, updated: 4, unplaced: 0, missing: 1 });
+    expect(result).toEqual({ listed: 8, added: 0, updated: 5, unplaced: 0, missing: 1 });
     expect(harness.blizzard.countMatching(`data/wow/item/${VENOMOUS_WARRIOR}`)).toBe(0);
     expect(harness.blizzard.countMatching(`data/wow/item/${NOT_SERVED}`)).toBe(1);
     expect(await seasonsOf(CRUEL_SATIN)).toEqual([21, 22]);
@@ -216,11 +261,12 @@ describe('Gladiator sets', () => {
     expect(await seasonsOf(CRUEL_RATED)).toEqual([21, 22]);
     expect(await seasonsOf(FIRST_PLATE)).toEqual([1]);
     expect(await seasonsOf(VENOMOUS_WARRIOR)).toEqual([42]);
+    expect(await seasonsOf(VENOMOUS_ELITE_WEAPONS)).toEqual([42]);
   });
 
   it('changes nothing when nothing new is stored', async () => {
     const result = await harness.app.get(GearService).refresh();
 
-    expect(result).toEqual({ listed: 6, added: 0, updated: 0, unplaced: 0, missing: 1 });
+    expect(result).toEqual({ listed: 8, added: 0, updated: 0, unplaced: 0, missing: 1 });
   });
 });

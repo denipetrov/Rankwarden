@@ -11,7 +11,7 @@ import type { SeasonNames } from './gladiator-sets.js';
 import type { GearDocument } from './gear.entity.js';
 
 /** What a run needs of a stored set to work out its seasons again. */
-export type StoredSet = Pick<GearDocument, 'id' | 'name' | 'description' | 'seasonIds'>;
+export type StoredSet = Pick<GearDocument, 'id' | 'name' | 'description' | 'useText' | 'seasonIds'>;
 
 /** Storage for `gear`, and the season achievements it is matched against. */
 @Injectable()
@@ -25,7 +25,10 @@ export class GearRepository {
   /** Every stored set, with what its seasons are read from. */
   sets(): Promise<StoredSet[]> {
     return this.gear
-      .find({}, { projection: { _id: 0, id: 1, name: 1, description: 1, seasonIds: 1 } })
+      .find(
+        {},
+        { projection: { _id: 0, id: 1, name: 1, description: 1, useText: 1, seasonIds: 1 } },
+      )
       .toArray();
   }
 

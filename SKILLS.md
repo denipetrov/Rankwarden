@@ -267,9 +267,9 @@ src/
                                 shared by the archive and the current season; and
                                 SeasonAchievementsService, the season's titles and mounts
                                 read from Blizzard's achievements (§5.10.1)
-  gear/                         PvP Gladiator and Elite sets and their seasons, in `gear`
-                                (§5.17): the prefix and description match, GearService,
-                                GearScheduler (daily)
+  gear/                         PvP Gladiator and Elite armor and weapons and their seasons,
+                                in `gear` (§5.17): the prefix, description and Use text
+                                match, GearService, GearScheduler (daily)
   mounts/                       PvP Vicious mounts and their seasons, in `mounts` (§5.10.2):
                                 the shipped seasons, assignViciousMounts, ViciousMountsService
   sync/                         POST /characters/sync, POST /mplus/characters/sync
@@ -2161,58 +2161,83 @@ reader opens it, and caches it itself.
 ### 5.17 PvP Gladiator sets — `gear`
 
 ```js
-{ id: 149463, type: 'elite-set',                  // or 'gladiator-set'
+{ id: 149463, type: 'elite-set',   // gladiator-set | elite-set | gladiator-weapons | elite-weapons
   name: "Ensemble: Elite Fierce Gladiator's Satin Armor",
-  classes: [ { id: 5, name: 'Priest' } ],        // Blizzard's playable_classes; [] if it names none
+  classes: [ { id: 5, name: 'Priest' } ],        // Blizzard's playable_classes; [] if it names none (every arsenal)
   seasonIds: [ 23, 24, 25 ],                      // every season it was earned in; [] until any is known
   description: 'Legion Season 5, 6, & 7 Elite',   // the line Blizzard shows under the name; null if none
+  useText: "Use: Collect the appearances of the Elite Fierce Gladiator's Satin armor set.", // null if none
   addedAt: Date }
 // Indexes: gear_id (unique id) · gear_season (seasonIds, type; multikey).
-// A season's sets: db.gear.find({ seasonIds: 24 }); its Elite look only: add type: 'elite-set'.
+// A season's sets: db.gear.find({ seasonIds: 24 }); one kind: add type: 'elite-set'.
 ```
 
-Blizzard sells each season's rated set as one item, an **ensemble**: "Ensemble: <Prefix>
-Gladiator's <Piece>" (`gladiator-set`, every season; season 1's has no prefix, "Ensemble:
-Gladiator's Plate Armor"), and in Legion and since Dragonflight its Elite look too, "Ensemble:
-Elite <Prefix> Gladiator's <Piece>" (`elite-set`). The honor sets ("Combatant's",
-"Aspirant's") are left out. `GearService` (`src/gear/`), once a day (`GEAR_INTERVAL_MS`, first
-run after the first sweep and enrichment; `GEAR_ENABLED`, off by default, on in production):
+Blizzard sells each season's rated gear as items that teach every appearance of a set:
 
-- **Lists every ensemble** with Blizzard's item search (`name.en_US=Ensemble:`). A search
-  serves **at most 1,000 results however it is paged** (`_page=11` of 100 comes back empty),
-  so `ItemApi.searchByName` reads it in id order 1,000 at a time, each window an `id=[from,]`
-  range after the last id read, until one comes back short: 3 requests for the 2,044
-  ensembles of 2026-12-08. The Gladiator and Elite ones (693) are kept by name
-  (`gladiatorSet`).
+- **Armor, an ensemble**: "Ensemble: <Prefix> Gladiator's <Piece>" (`gladiator-set`, every
+  season; season 1's has no prefix, "Ensemble: Gladiator's Plate Armor"), and in Legion and
+  since Dragonflight its Elite look, "Ensemble: Elite <Prefix> Gladiator's <Piece>"
+  (`elite-set`).
+- **Weapons, an arsenal**: "Arsenal: <Prefix> Gladiator's Weapons" (`gladiator-weapons`, every
+  season but Legion's, whose weapons were artifacts; Sinful's come in four, one per
+  covenant), and since Dragonflight "Arsenal: Elite <Prefix> Gladiator's Weapons"
+  (`elite-weapons`). Arsenals name no class.
+
+The honor sets ("Combatant's", "Aspirant's", "Warmonger's") are left out (`gladiatorSet`).
+`GearService` (`src/gear/`), once a day (`GEAR_INTERVAL_MS`, first run after the first sweep
+and enrichment; `GEAR_ENABLED`, off by default, on in production):
+
+- **Lists every ensemble and every arsenal** with Blizzard's item search (`name.en_US=Ensemble:`,
+  then `Arsenal:`; `GEAR_SEARCHES`). A search serves **at most 1,000 results however it is
+  paged** (`_page=11` of 100 comes back empty), so `ItemApi.searchByName` reads it in id order
+  1,000 at a time, each window an `id=[from,]` range after the last id read, until one comes
+  back short: 3 requests for the 2,044 ensembles of 2026-12-08, 1 for the 201 arsenal hits.
+  The Gladiator ones (693 armor, 56 weapons) are kept by name.
 - **Reads each set `gear` does not hold** (`data/wow/item/{id}`, one request, once): its
-  classes (`preview_item.requirements.playable_classes`, kept as an array) and description
-  (`preview_item.name_description`). A set Blizzard lists but does not serve (404) is retried
-  the next run.
-- **Gives it its seasons** (`gladiatorSetSeasons`), from two things on it, matched against the
+  classes (`preview_item.requirements.playable_classes`, kept as an array), description
+  (`preview_item.name_description`) and Use text (`preview_item.spells[].description`). A set
+  Blizzard lists but does not serve (404) is retried the next run.
+- **Gives it its seasons** (`placeGladiatorSets`, `gladiatorSetSeasons`), matched against the
   achievements stored for each season on `archive_seasons` (finished, shipped or live) and
-  `season_state` (running; §5.10.1):
-  - the **prefix**: the season whose Gladiator title is `<Prefix> Gladiator`;
+  `season_state` (running; §5.10.1), from:
+  - the **prefix** of its name: the season whose Gladiator title is `<Prefix> Gladiator`;
+  - the **Use text**, which names the sets it teaches: "Use: Collect the appearances of the
+    Gladiator's and Merciless Gladiator's weapons sets." → the plain prefix and "Merciless".
+    The plain "Gladiator's" is the season whose only Gladiator title is the plain one
+    (season 1; every later season also awards a prefixed one). A name without a prefix places
+    nothing by itself, so only a Use text naming a set can: "Ensemble: Gladiator's Ragged
+    Armor" ("… of the Gladiator's Ragged Armor.", no set) stays unplaced;
   - the **description**, which names every season the set was earned in: "Legion Season 5, 6,
     & 7 Elite" → the labels "Legion Season 5", "… 6", "… 7", each the season whose
     achievements carry it (`seasonLabelOf`). Legion's sets served two or three seasons each,
-    Cosmic's two ("Shadowlands Season 3 & 4"). A bare "Season 13" is Blizzard's **overall
-    season number**: seasons 1–13 carry no label in their achievements' names, so it is the
-    stored season of that number when no label matches. That places season 1's sets (no
-    prefix) and the sets whose prefix is no title (Dreadful, "Season 12").
+    Cosmic's two ("Shadowlands Season 3 & 4"), Verdant's Elite weapons two (36–37). A bare
+    "Season 13" is Blizzard's **overall season number**: seasons 1–13 carry no label in their
+    achievements' names, so it is the stored season of that number when no label matches.
+    That places the sets whose prefix is no title (Dreadful "Season 12", Hateful and Savage
+    "Season 5", Bloodthirsty "Season 9");
+  - and, for a set none of that places, **its prefix's other sets**: the seasons the sets of
+    the same prefix get from their descriptions ("Arsenal: Hateful Gladiator's Weapons" names
+    no season; Hateful's armor says "Season 5").
   A prefix or label two seasons share is left unmatched rather than guessed.
 - **Works the seasons out again for every stored set on every run**, from what is stored alone
   (no request), so a season whose achievements arrive later is added to its sets then.
 
-What Blizzard lists (2026-12-08), 693 sets: one Gladiator set per armor class from season 1
-(9–11 a season; season 5 also Hateful and Savage, 9 Bloodthirsty, 12 Dreadful, as Blizzard
-describes them), two per armor class from Mists season 13 to Warlords (22), Legion's
-Gladiator and Elite sets per armor type, each item twice (Vindictive 19–20, Cruel 21–22,
-Fierce 23–25: 24 each), BfA's and Shadowlands' Gladiator sets (Dread 26 … Unchained 31: 4–8;
-Cosmic 32–33: 12), then 13 Gladiator and 13 Elite a season from Dragonflight Season 1 (Crimson
-34 … Venomous 42). **Season 37** (Draconic, Dragonflight Season 4) has no ensemble at all.
-"Ensemble: Gladiator's Ragged Armor" and "… Battered Armor" match the name but name no season
-(no description, no classes): stored with `seasonIds: []`. `POST /admin/gear` (development
-only) runs one read now.
+What Blizzard lists (2026-12-08), 749 sets:
+- **Armor (693):** one Gladiator set per armor class from season 1 (9–11 a season; season 5
+  also Hateful and Savage, 9 Bloodthirsty, 12 Dreadful, as Blizzard describes them), two per
+  armor class from Mists season 13 to Warlords (22), Legion's Gladiator and Elite sets per
+  armor type, each item twice (Vindictive 19–20, Cruel 21–22, Fierce 23–25: 24 each), BfA's
+  and Shadowlands' Gladiator sets (Dread 26 … Unchained 31: 4–8; Cosmic 32–33: 12), then 13
+  Gladiator and 13 Elite a season from Dragonflight Season 1 (Crimson 34 … Venomous 42).
+  **Season 37** (Draconic, Dragonflight Season 4) has no ensemble at all.
+- **Weapons (56):** one or two Gladiator arsenals a season, 1–18 and 26–42 (seasons 1 and 2
+  share theirs, by the Use text), none in Legion (19–25) or season 37; Elite arsenals from 34,
+  Verdant's covering 36–37.
+- **Unplaced (2):** "Ensemble: Gladiator's Ragged Armor" and "… Battered Armor" match the name
+  but name no season (no description, no classes, no set in their Use text): stored with
+  `seasonIds: []`.
+
+`POST /admin/gear` (development only) runs one read now.
 
 ---
 
@@ -2579,8 +2604,8 @@ Every variable is validated by zod at boot; anything missing or malformed fails 
 | `BLIZZARD_PATH_MOUNT_INDEX`               | `data/wow/mount/index`                                              | Static                                                                                 |
 | `BLIZZARD_PATH_MOUNT`                     | `data/wow/mount/{mountId}`                                          | Static; the mount's model                                                              |
 | `BLIZZARD_PATH_CREATURE_DISPLAY_MEDIA`    | `data/wow/media/creature-display/{creatureDisplayId}`               | Static; the model's rendered image                                                     |
-| `BLIZZARD_PATH_ITEM_SEARCH`               | `data/wow/search/item`                                              | Static; the ensembles, by id range (§5.17)                                             |
-| `BLIZZARD_PATH_ITEM`                      | `data/wow/item/{itemId}`                                            | Static; a Gladiator set's classes and description                                      |
+| `BLIZZARD_PATH_ITEM_SEARCH`               | `data/wow/search/item`                                              | Static; the ensembles and arsenals, by id range (§5.17)                                |
+| `BLIZZARD_PATH_ITEM`                      | `data/wow/item/{itemId}`                                            | Static; a Gladiator set's classes, description and Use text                            |
 | `BLIZZARD_PATH_PLAYABLE_SPECIALIZATION`   | `data/wow/playable-specialization/{specId}`                         |                                                                                        |
 | `BLIZZARD_PATH_CHARACTER_PROFILE`         | `profile/wow/character/{realmSlug}/{characterName}`                 |                                                                                        |
 | `BLIZZARD_PATH_CHARACTER_SPECIALIZATIONS` | `profile/wow/character/{realmSlug}/{characterName}/specializations` |                                                                                        |

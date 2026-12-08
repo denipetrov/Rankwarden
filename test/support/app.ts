@@ -101,6 +101,8 @@ const BASE_ENV: Record<string, string> = {
   // Never the real forum: the news files point NEWS_FORUM_URL at their own.
   NEWS_ENABLED: 'false',
   NEWS_FORUM_URL: 'http://127.0.0.1:9/unused',
+  // Off whatever .env says: a test that wants the Gladiator sets calls GearService itself.
+  GEAR_ENABLED: 'false',
   NEWS_INTERVAL_MS: '3600000',
   NEWS_REQUEST_DELAY_MS: '0',
   NEWS_WAIT_FOR_IDLE_MS: '0',
