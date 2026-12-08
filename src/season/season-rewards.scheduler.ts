@@ -10,6 +10,7 @@ import { RunKind } from '../common/logging/run-kind.js';
 import { PendingWork } from '../common/pending-work.js';
 import { describeError } from '../common/utils/errors.js';
 import type { Env } from '../config/env.schema.js';
+import { ViciousMountsService } from '../mounts/vicious-mounts.service.js';
 import { SeasonRewardsService } from '../rewards/season-rewards.service.js';
 import { SeasonStateRepository } from './season-state.repository.js';
 import { SeasonService } from './season.service.js';
@@ -24,6 +25,9 @@ import { SeasonService } from './season.service.js';
  * with have just been refreshed. That is one request per region an hour; the
  * bracket list comes from the sweep's own cached read and the spec lookups are
  * shared with the archive, so neither costs anything after the first time.
+ *
+ * After the regions, Blizzard's mount index is checked for new Vicious mounts
+ * (\`ViciousMountsService\`), which are given their season in \`mounts\`.
  *
  * Nothing is lost when a read fails: the last cutoffs read for the same season
  * stay in place, and the next sweep tries again. A rollover clears them (see
@@ -45,6 +49,7 @@ export class SeasonRewardsScheduler implements OnApplicationBootstrap, OnModuleD
     private readonly pvpApi: PvpApi,
     private readonly seasonRewards: SeasonRewardsService,
     private readonly sweeps: SweepEvents,
+    private readonly viciousMounts: ViciousMountsService,
   ) {
     this.regions = config.get('BLIZZARD_REGIONS', { infer: true });
     this.enabled = config.get('SEASON_REWARDS_ENABLED', { infer: true });
@@ -83,9 +88,29 @@ export class SeasonRewardsScheduler implements OnApplicationBootstrap, OnModuleD
         for (const region of this.regions) {
           await this.refresh(region);
         }
+        await this.refreshViciousMounts();
       });
     } finally {
       this.running = false;
+    }
+  }
+
+  /**
+   * Places any Vicious mount Blizzard has added since the last run, against
+   * the newest season any region is in: a new season starts in one region
+   * before the others, and its pair belongs to it from then on.
+   */
+  private async refreshViciousMounts(): Promise<void> {
+    const current = Math.max(0, ...this.regions.map((r) => this.seasons.getObserved(r)?.id ?? 0));
+    if (current === 0) return;
+
+    try {
+      await this.viciousMounts.refresh(current);
+    } catch (error) {
+      this.logger.warn(
+        `Could not check Blizzard's mount index for new Vicious mounts: ${describeError(error)}; ` +
+          'retrying after the next sweep',
+      );
     }
   }
 

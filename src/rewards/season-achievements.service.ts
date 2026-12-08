@@ -10,6 +10,7 @@ import { describeError } from '../common/utils/errors.js';
 import type { Env } from '../config/env.schema.js';
 import type { SeasonAchievement, SeasonMount } from './season-achievement.entity.js';
 import {
+  distinctRewards,
   mplusSeasonCandidates,
   pvpSeasonAchievements,
   seasonLabelOf,
@@ -208,7 +209,7 @@ export class SeasonAchievementsService {
       described.push(entry);
     }
 
-    return described;
+    return distinctRewards(described);
   }
 
   /** A mount's model and its rendered image: two requests, then cached. */

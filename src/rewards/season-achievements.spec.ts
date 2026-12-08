@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  distinctRewards,
   mplusSeasonCandidates,
   parseSeasonLabel,
   pvpSeasonAchievements,
@@ -150,5 +151,33 @@ describe('reading an achievement', () => {
   it('reads only a title the reward text names', () => {
     expect(titleIn('Character Title: Venomous Legend')).toBe('Venomous Legend');
     expect(titleIn('Reward: Pennant & Seasonal Character Title')).toBeNull();
+  });
+});
+
+describe('one entry per reward', () => {
+  const combatant = (achievementId: number) => ({
+    achievementId,
+    name: 'Fearless Combatant',
+    reward: 'Mount Reward: Vicious Saddle',
+    title: null,
+    mount: null,
+    item: { id: 103533, name: 'Vicious Saddle' },
+  });
+  const hero = (achievementId: number, faction: string) => ({
+    achievementId,
+    name: `Hero of the ${faction}: Fearless`,
+    reward: null,
+    title: `Hero of the ${faction}`,
+    mount: null,
+    item: null,
+  });
+
+  it("keeps the first of a faction's copies that award the same", () => {
+    expect(distinctRewards([combatant(11003), combatant(11004)])).toEqual([combatant(11003)]);
+  });
+
+  it('keeps achievements that differ in name', () => {
+    const heroes = [hero(11030, 'Alliance'), hero(11029, 'Horde')];
+    expect(distinctRewards(heroes)).toEqual(heroes);
   });
 });

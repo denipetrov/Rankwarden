@@ -35,6 +35,8 @@ import { GUILDS_INDEXES, RAIDS_INDEXES, BOSSES_INDEXES } from '../../raid/raid.i
 import { SPEC_REPRESENTATION_INDEXES } from '../../representation/representation.indexes.js';
 import { SEASON_STATE_INDEXES, SEASON_TRANSITIONS_INDEXES } from '../../season/season.indexes.js';
 import { HIDDEN_ENTRIES_INDEXES } from '../../hidden/hidden.indexes.js';
+import { GEAR_INDEXES } from '../../gear/gear.indexes.js';
+import { MOUNTS_INDEXES } from '../../mounts/mounts.indexes.js';
 import { FORUM_POSTS_INDEXES } from '../../news/news.indexes.js';
 import {
   ARCHIVE_BRACKETS_COLLECTION,
@@ -56,6 +58,8 @@ import {
   QUOTA_WINDOWS_COLLECTION,
   HIDDEN_ENTRIES_COLLECTION,
   FORUM_POSTS_COLLECTION,
+  MOUNTS_COLLECTION,
+  GEAR_COLLECTION,
   RAIDS_COLLECTION,
   RATING_COLLECTIONS,
   SEASON_STATE_COLLECTION,
@@ -128,6 +132,8 @@ export const DATABASE_SCHEMA: readonly CollectionSchema[] = [
   { collection: RAIDS_COLLECTION, indexes: RAIDS_INDEXES },
   { collection: GUILDS_COLLECTION, indexes: GUILDS_INDEXES },
   { collection: BOSSES_COLLECTION, indexes: BOSSES_INDEXES },
+  { collection: MOUNTS_COLLECTION, indexes: MOUNTS_INDEXES },
+  { collection: GEAR_COLLECTION, indexes: GEAR_INDEXES },
   // Keyed by `_id` alone, so it has no index of its own. Declared all the same,
   // so that every collection the service writes to is one the schema step made.
   { collection: QUOTA_WINDOWS_COLLECTION, indexes: [] },

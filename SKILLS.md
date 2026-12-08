@@ -26,7 +26,7 @@ reference, and it wins where the two differ in detail.
   and title cutoffs (Blizzard); Mythic+ runs, characters, seasons, dungeons, affixes, cutoffs
   and archives, and raid catalogues and guild rankings (Raider.io); the latest Blizzard posts
   from the forums' Blue Tracker, for a news section.
-- The MongoDB structure all of that lives in: 28 collections and their indexes, created by
+- The MongoDB structure all of that lives in: 30 collections and their indexes, created by
   the deploy's schema step.
 - Retiring finished seasons from the live collections once they are archived.
 - Three write endpoints for a trusted caller (`POST /characters/sync`,
@@ -267,6 +267,11 @@ src/
                                 shared by the archive and the current season; and
                                 SeasonAchievementsService, the season's titles and mounts
                                 read from Blizzard's achievements (§5.10.1)
+  gear/                         PvP Gladiator and Elite sets and their seasons, in `gear`
+                                (§5.17): the prefix and description match, GearService,
+                                GearScheduler (daily)
+  mounts/                       PvP Vicious mounts and their seasons, in `mounts` (§5.10.2):
+                                the shipped seasons, assignViciousMounts, ViciousMountsService
   sync/                         POST /characters/sync, POST /mplus/characters/sync
   hidden/                       POST /hidden, and HiddenRegistry: the hidden list every
                                 character and guild write consults
@@ -946,6 +951,9 @@ ladder's `ratingCutoff` to show who would earn the title if the season ended now
   compared with have just been refreshed. The cutoffs move with the ladder and are final only
   once the season ends, so they are re-read every time rather than once. Switch:
   `SEASON_REWARDS_ENABLED` (on).
+- **Vicious mounts.** After the regions, the same run checks Blizzard's mount index for
+  Vicious mounts `mounts` does not hold and gives them a season (§5.10.2). A failure there is
+  logged and retried after the next sweep; it never holds up the cutoffs.
 - **Cost.** One `pvp-reward/index` request per region an hour. The bracket list comes from
   the sweep's cached read; spec lookups are shared with the archive through
   `SeasonRewardsService`. Charged as `other` (`RunKind.SeasonRewards`), never throttled.
@@ -1737,7 +1745,10 @@ Season N` achievements from the index. Older seasons spell N as a word (`Season 
   model's media (`media/creature-display/{id}`) its rendered image, the `zoom` asset → `image`:
   a public URL on Blizzard's render CDN that a page can use as is, no token. Two requests per
   mount, cached. The static seasons carry the same two fields, copied from the same endpoints.
-- **Only achievements that award something** (a `reward_description`) are stored.
+- **Only achievements that award something** (a `reward_description`) are stored, **one per
+  reward**: Blizzard keeps an Alliance and a Horde copy of some achievements ("Fearless
+  Combatant" is 11003 and 11004) with the same name and reward, and only the first (lowest id)
+  is kept. Copies that differ in name ("Hero of the Alliance" / "of the Horde") both stay.
 
 The Mythic+ record follows the cutoffs' rules (§5.10): the live pass re-reads the current
 season every pass; the archive reads a finished season once more, `finalised: true`; a 403 or
@@ -1748,7 +1759,9 @@ season every pass; the archive reads a finished season once more, `finalised: tr
 Blizzard refuses their rewards (403), so nothing links them to their achievements, and those
 achievements mostly carry no reward data either ("Merciless Gladiator" and "Deadly
 Gladiator's Frost Wyrm" have no reward text or item). Each season's achievements and mount
-are therefore written in the file, with every id and name copied from Blizzard's achievement
+are therefore written in the file, the mount on the achievement that awards it (the season's
+`Gladiator` achievement, or its `<Name> Gladiator` title before tiers existed) and not as an
+entry of its own (the mount's feat, "Deadly Gladiator's Frost Wyrm", only names it), with every id and name copied from Blizzard's achievement
 and mount data (2026-12-07). `LegacyAchievementsSeeder` writes them to `archive_seasons` in
 every region at each start (with `ARCHIVE_ENABLED`; no request), marked
 `achievementsSource: 'static'`; a season with no marker gets one marked `unarchivable`. A
@@ -1761,8 +1774,53 @@ to the rewards pass once more, which fills them in for one request.
 
 **What Blizzard does not cover otherwise** (checked live, 2026-12-07): Legion and BfA season 1
 have no PvP season opening with them, so their Mythic+ record is `missing`; and the Vicious
-mounts are not achievement rewards (the Combatant achievements award a "Vicious Saddle"), so
-they do not appear.
+mounts are not achievement rewards Blizzard serves (Legion's Combatant achievements award a
+"Vicious Saddle"; later seasons' Vicious achievements, such as 63103 "Venomous Combatant", are
+hidden from the API), so they are kept apart, in `mounts` (§5.10.2).
+
+### 5.10.2 Vicious mounts — `mounts`
+
+```js
+{ id: 3002, type: 'vicious', name: 'Vicious Lightbloom Boar',
+  faction: 'ALLIANCE',          // | 'HORDE' | null (a mount both sides use)
+  creatureDisplayId: 144739,    // the model, for a 3D viewer; null if none
+  image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-144739.jpg',
+  seasonId: 42,                 // the PvP season whose pair it is; null = no season's
+  source: 'live',               // | 'static' (shipped with the service)
+  addedAt: Date }
+// Indexes: mount_id (unique id) · mount_season (seasonId, faction).
+// A season's pair: db.mounts.find({ seasonId: 42 })
+```
+
+Every PvP season since BfA Season 1 (26) adds **one pair** of Vicious mounts, an Alliance and
+a Horde one, for winning rated games at Combatant or above. Blizzard serves no link from a mount
+to its season: the achievement awarding it is hidden from the API (404, not in the index), and
+the mount's record says only "Achievement" or "Vendor". So:
+
+- **Finished seasons ship with the service** (`src/mounts/static-vicious-mounts.ts`): seasons
+  26–41, each pair's id, name, faction, model and image copied from Blizzard's mount data, the
+  season from warcraft.wiki.gg's PvP mounts table (2026-12-08), checked against the game
+  client's tables on wago.tools: each season's hidden `<Gladiator prefix> Combatant`
+  achievements (Dread 26 … Galactic 41, Venomous 42) award exactly that pair. The file also lists, with
+  `seasonId: null`, every Vicious mount no season awards: the 20 added by patch before BfA
+  (now bought with a Vicious Saddle), "Vicious Gladiator's Twilight Drake" (season 9's Gladiator
+  mount) and the Trading Post's "Vicious Snapvine". `ViciousMountsService` writes the file at
+  every start (with `SEASON_REWARDS_ENABLED`), overwriting the same ids, no request.
+- **Later pairs are placed at runtime.** After each sweep (`SeasonRewardsScheduler`) Blizzard's
+  `mount/index` is read (cached 12 hours: one request) and every mount named `Vicious …` that
+  `mounts` does not hold is read (`mount/{id}` for its faction and model, the model's media for
+  its image: two requests each, once). `assignViciousMounts` then gives them seasons:
+  - Starting at the last season with mounts and up to the current one (the newest season any
+    region is in), each season takes the new mount of each faction it is missing that is
+    **closest by id** to the season before it. Ids are near but not in order (TWW Season 1's
+    Skyflayers are 2150 and 2211), so closeness is measured per faction.
+  - With the current season's pair stored, a new pair is the **next season's**: Blizzard adds it
+    with the patch, before that season starts. Anything beyond waits for a later run.
+  - A new Vicious mount with **no faction** is no season's pair; it is stored with
+    `seasonId: null` so it is not read again.
+  - A mount once stored keeps its season; nothing is moved by a later run.
+- The source filter is the faction, not Blizzard's `source`: older pairs now read "Vendor"
+  (sold for a Vicious Saddle), so a source test would reject them once Blizzard sells a pair.
 
 ### 5.11 Raid catalogue — `raids`
 
@@ -2099,6 +2157,62 @@ reader opens it, and caches it itself.
 - Readiness reports the forum as `blizzardForum` and the job as `jobs.news`, **never
   judged**: the posts already stored still serve. `POST /admin/news` (development only) runs
   a read now.
+
+### 5.17 PvP Gladiator sets — `gear`
+
+```js
+{ id: 149463, type: 'elite-set',                  // or 'gladiator-set'
+  name: "Ensemble: Elite Fierce Gladiator's Satin Armor",
+  classes: [ { id: 5, name: 'Priest' } ],        // Blizzard's playable_classes; [] if it names none
+  seasonIds: [ 23, 24, 25 ],                      // every season it was earned in; [] until any is known
+  description: 'Legion Season 5, 6, & 7 Elite',   // the line Blizzard shows under the name; null if none
+  addedAt: Date }
+// Indexes: gear_id (unique id) · gear_season (seasonIds, type; multikey).
+// A season's sets: db.gear.find({ seasonIds: 24 }); its Elite look only: add type: 'elite-set'.
+```
+
+Blizzard sells each season's rated set as one item, an **ensemble**: "Ensemble: <Prefix>
+Gladiator's <Piece>" (`gladiator-set`, every season; season 1's has no prefix, "Ensemble:
+Gladiator's Plate Armor"), and in Legion and since Dragonflight its Elite look too, "Ensemble:
+Elite <Prefix> Gladiator's <Piece>" (`elite-set`). The honor sets ("Combatant's",
+"Aspirant's") are left out. `GearService` (`src/gear/`), once a day (`GEAR_INTERVAL_MS`, first
+run after the first sweep and enrichment; `GEAR_ENABLED`, off by default, on in production):
+
+- **Lists every ensemble** with Blizzard's item search (`name.en_US=Ensemble:`). A search
+  serves **at most 1,000 results however it is paged** (`_page=11` of 100 comes back empty),
+  so `ItemApi.searchByName` reads it in id order 1,000 at a time, each window an `id=[from,]`
+  range after the last id read, until one comes back short: 3 requests for the 2,044
+  ensembles of 2026-12-08. The Gladiator and Elite ones (693) are kept by name
+  (`gladiatorSet`).
+- **Reads each set `gear` does not hold** (`data/wow/item/{id}`, one request, once): its
+  classes (`preview_item.requirements.playable_classes`, kept as an array) and description
+  (`preview_item.name_description`). A set Blizzard lists but does not serve (404) is retried
+  the next run.
+- **Gives it its seasons** (`gladiatorSetSeasons`), from two things on it, matched against the
+  achievements stored for each season on `archive_seasons` (finished, shipped or live) and
+  `season_state` (running; §5.10.1):
+  - the **prefix**: the season whose Gladiator title is `<Prefix> Gladiator`;
+  - the **description**, which names every season the set was earned in: "Legion Season 5, 6,
+    & 7 Elite" → the labels "Legion Season 5", "… 6", "… 7", each the season whose
+    achievements carry it (`seasonLabelOf`). Legion's sets served two or three seasons each,
+    Cosmic's two ("Shadowlands Season 3 & 4"). A bare "Season 13" is Blizzard's **overall
+    season number**: seasons 1–13 carry no label in their achievements' names, so it is the
+    stored season of that number when no label matches. That places season 1's sets (no
+    prefix) and the sets whose prefix is no title (Dreadful, "Season 12").
+  A prefix or label two seasons share is left unmatched rather than guessed.
+- **Works the seasons out again for every stored set on every run**, from what is stored alone
+  (no request), so a season whose achievements arrive later is added to its sets then.
+
+What Blizzard lists (2026-12-08), 693 sets: one Gladiator set per armor class from season 1
+(9–11 a season; season 5 also Hateful and Savage, 9 Bloodthirsty, 12 Dreadful, as Blizzard
+describes them), two per armor class from Mists season 13 to Warlords (22), Legion's
+Gladiator and Elite sets per armor type, each item twice (Vindictive 19–20, Cruel 21–22,
+Fierce 23–25: 24 each), BfA's and Shadowlands' Gladiator sets (Dread 26 … Unchained 31: 4–8;
+Cosmic 32–33: 12), then 13 Gladiator and 13 Elite a season from Dragonflight Season 1 (Crimson
+34 … Venomous 42). **Season 37** (Draconic, Dragonflight Season 4) has no ensemble at all.
+"Ensemble: Gladiator's Ragged Armor" and "… Battered Armor" match the name but name no season
+(no description, no classes): stored with `seasonIds: []`. `POST /admin/gear` (development
+only) runs one read now.
 
 ---
 
@@ -2465,6 +2579,8 @@ Every variable is validated by zod at boot; anything missing or malformed fails 
 | `BLIZZARD_PATH_MOUNT_INDEX`               | `data/wow/mount/index`                                              | Static                                                                                 |
 | `BLIZZARD_PATH_MOUNT`                     | `data/wow/mount/{mountId}`                                          | Static; the mount's model                                                              |
 | `BLIZZARD_PATH_CREATURE_DISPLAY_MEDIA`    | `data/wow/media/creature-display/{creatureDisplayId}`               | Static; the model's rendered image                                                     |
+| `BLIZZARD_PATH_ITEM_SEARCH`               | `data/wow/search/item`                                              | Static; the ensembles, by id range (§5.17)                                             |
+| `BLIZZARD_PATH_ITEM`                      | `data/wow/item/{itemId}`                                            | Static; a Gladiator set's classes and description                                      |
 | `BLIZZARD_PATH_PLAYABLE_SPECIALIZATION`   | `data/wow/playable-specialization/{specId}`                         |                                                                                        |
 | `BLIZZARD_PATH_CHARACTER_PROFILE`         | `profile/wow/character/{realmSlug}/{characterName}`                 |                                                                                        |
 | `BLIZZARD_PATH_CHARACTER_SPECIALIZATIONS` | `profile/wow/character/{realmSlug}/{characterName}/specializations` |                                                                                        |
@@ -2488,7 +2604,7 @@ Every variable is validated by zod at boot; anything missing or malformed fails 
 | `PROFILE_REQUESTS_PER_SECOND`             | `20`                                                                | Token bucket                                                                           |
 | `SEASON_REFRESH_ENABLED`                  | `true`                                                              | Off switch for the daily season re-check                                               |
 | `SEASON_REFRESH_INTERVAL_MS`              | `86400000`                                                          |                                                                                        |
-| `SEASON_REWARDS_ENABLED`                  | `true`                                                              | Re-read the current season's cutoffs after every sweep (§4.7.1)                        |
+| `SEASON_REWARDS_ENABLED`                  | `true`                                                              | Re-read the current season's cutoffs after every sweep (§4.7.1), and place new Vicious mounts (§5.10.2) |
 | `SEASON_TRANSITION_ENABLED`               | `true`                                                              | Retiring finished seasons                                                              |
 | `SEASON_TRANSITION_CHECK_INTERVAL_MS`     | `3600000`                                                           | A rollover also ticks immediately                                                      |
 | `SEASON_PURGE_REQUIRE_ARCHIVE`            | `true`                                                              | Only purge what the archive holds in full                                              |
@@ -2558,6 +2674,8 @@ Every variable is validated by zod at boot; anything missing or malformed fails 
 | `NEWS_WAIT_FOR_IDLE_MS`                   | `3600000`                                                           | Wait for every other job to be idle; below the interval                                |
 | `NEWS_REQUEST_DELAY_MS`                   | `1000`                                                              | Pause between pages; the forum rate-limits                                             |
 | `NEWS_REQUEST_TIMEOUT_MS`                 | `15000`                                                             | Per page                                                                               |
+| `GEAR_ENABLED`                            | `false`                                                             | Keep the PvP Gladiator sets in `gear` (§5.17); production sets `true`                  |
+| `GEAR_INTERVAL_MS`                        | `86400000`                                                          | How often the item search is walked: about 3 requests, plus 1 per new set             |
 | `MPLUS_SEASON_REFRESH_ENABLED`            | `true`                                                              | Catalogue at boot + hourly season check; idle without M+                               |
 | `MPLUS_SEASON_CHECK_INTERVAL_MS`          | `3600000`                                                           | No request unless the catalogue is due                                                 |
 | `MPLUS_TRANSITION_ENABLED`                | `true`                                                              | Retire superseded M+ seasons (§4.6.2)                                                  |

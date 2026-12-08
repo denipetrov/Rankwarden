@@ -100,6 +100,28 @@ export function mplusSeasonCandidates(
   return { keystone, labelled };
 }
 
+/**
+ * One entry per reward. Blizzard keeps a faction's copy of some achievements
+ * ("Fearless Combatant" is 11003 for the Alliance and 11004 for the Horde) with
+ * the same name and reward; the first (lowest id) stands for both. Entries that
+ * differ in name — "Hero of the Alliance" and "Hero of the Horde" — are kept.
+ */
+export function distinctRewards(entries: readonly SeasonAchievement[]): SeasonAchievement[] {
+  const seen = new Set<string>();
+  return entries.filter((entry) => {
+    const key = JSON.stringify([
+      entry.name,
+      entry.reward,
+      entry.title,
+      entry.mount?.id ?? null,
+      entry.item?.id ?? null,
+    ]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** The title Blizzard's reward text names: "Seasonal Character Title: Gladiator" → Gladiator. */
 export function titleIn(reward: string): string | null {
   return /Title: (.+)$/.exec(reward)?.[1].trim() || null;

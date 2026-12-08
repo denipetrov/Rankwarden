@@ -37,12 +37,14 @@ export const mountIndexSchema = z.object({
 
 /**
  * GET /data/wow/mount/{mountId} (static namespace). `creature_displays` are the
- * models the mount is shown with; the first is its own look.
+ * models the mount is shown with; the first is its own look. `faction` is set
+ * on a mount only one side can use (`ALLIANCE`, `HORDE`).
  */
 export const mountSchema = z.object({
   id: z.number().int(),
   name: z.string(),
   creature_displays: z.array(z.object({ id: z.number().int() })).default([]),
+  faction: z.object({ type: z.string() }).nullish(),
 });
 
 /**

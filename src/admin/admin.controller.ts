@@ -14,6 +14,7 @@ import { MplusSeasonTransitionService } from '../mplus-season/mplus-season-trans
 import { MplusSeasonService } from '../mplus-season/mplus-season.service.js';
 import { MplusService } from '../mplus/mplus.service.js';
 import { ProfileEnrichmentService } from '../profile/profile-enrichment.service.js';
+import { GearService } from '../gear/gear.service.js';
 import { NewsService } from '../news/news.service.js';
 import { RaidCatalogueService } from '../raid/raid-catalogue.service.js';
 import { RaidRankingsService } from '../raid/raid-rankings.service.js';
@@ -55,6 +56,7 @@ export class AdminController implements OnModuleInit {
     private readonly raidCatalogue: RaidCatalogueService,
     private readonly raidRankings: RaidRankingsService,
     private readonly news: NewsService,
+    private readonly gear: GearService,
   ) {
     this.enabled = config.get('NODE_ENV', { infer: true }) !== 'production';
     this.regions = config.get('BLIZZARD_REGIONS', { infer: true });
@@ -183,6 +185,14 @@ export class AdminController implements OnModuleInit {
     this.guard();
 
     return withRunId(RunKind.News, () => this.news.refresh());
+  }
+
+  /** Reads Blizzard's Gladiator and Elite sets now, as the daily run would. */
+  @Post(RunKind.Gear)
+  async gearRefresh() {
+    this.guard();
+
+    return withRunId(RunKind.Gear, () => this.gear.refresh());
   }
 
   /** Re-reads the raid catalogue now, ignoring its TTL. */

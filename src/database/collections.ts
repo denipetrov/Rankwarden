@@ -94,6 +94,14 @@ export const GUILDS_COLLECTION = 'guilds';
 /** Every boss of every raid, each with the boards of the guilds that killed it first. */
 export const BOSSES_COLLECTION = 'bosses';
 
+// ----------------------------------------------------------- Mounts and gear
+
+/** PvP Vicious mounts, each with the season whose pair it is. */
+export const MOUNTS_COLLECTION = 'mounts';
+
+/** PvP Gladiator and Elite sets, each with its classes and seasons. */
+export const GEAR_COLLECTION = 'gear';
+
 // ------------------------------------------------------------- Infrastructure
 
 /**
@@ -138,6 +146,8 @@ export const ALL_COLLECTIONS: readonly string[] = [
   RAIDS_COLLECTION,
   GUILDS_COLLECTION,
   BOSSES_COLLECTION,
+  MOUNTS_COLLECTION,
+  GEAR_COLLECTION,
   QUOTA_WINDOWS_COLLECTION,
   HIDDEN_ENTRIES_COLLECTION,
   FORUM_POSTS_COLLECTION,

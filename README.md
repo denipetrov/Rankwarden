@@ -18,6 +18,8 @@ database directly, and can push corrections back through two sync endpoints.
 | Title cutoffs  | Blizzard  | The rating each title currently requires, per ladder, for the season being played                    | Every hour            |
 | PvP history    | Blizzard  | Final standings of every finished season (from season 27), and the rating each title required        | Once per season       |
 | Season titles and mounts | Blizzard | Every PvP and Mythic+ season's achievements that award a title or mount, read from Blizzard's achievement data; PvP seasons 1–26, which Blizzard does not cover, ship with the service | With the title cutoffs |
+| PvP Gladiator sets | Blizzard | Every season's rated set ("Ensemble: Cruel Gladiator's Satin Armor", `gladiator-set`) and its Elite look ("Ensemble: Elite Cruel Gladiator's Satin Armor", `elite-set`) with its classes and every season it was earned in, in `gear`: read from the set's prefix and Blizzard's description ("Legion Season 5, 6, & 7 Elite", "Season 13") | Once a day |
+| Vicious mounts | Blizzard | Each PvP season's Alliance and Horde Vicious mount, with model and image, in `mounts`. Finished seasons (26–41) ship with the service; a pair Blizzard adds later is placed by its id, next to the last season's | After every sweep |
 | Mythic+        | Raider.io | The top ~20,000 runs per region (us, eu, kr, tw, cn), the characters in them, dungeons, affixes        | Every 6 hours         |
 | Mythic+ extras | Raider.io | Season catalogue, title cutoffs (Keystone Master and up, top 0.1% and 1%), spec usage per dungeon      | With each pass        |
 | Mythic+ history | Raider.io | The top 2,000 runs per region of every finished season since Legion                                  | Once per season       |
@@ -103,7 +105,7 @@ an address change upstream can be fixed without a new release. Production values
 
 ## The data
 
-All data lives in one MongoDB database, `rankwarden`, in 28 collections:
+All data lives in one MongoDB database, `rankwarden`, in 30 collections:
 
 | Group             | Collections                                                                                   |
 | ----------------- | --------------------------------------------------------------------------------------------- |
@@ -114,6 +116,7 @@ All data lives in one MongoDB database, `rankwarden`, in 28 collections:
 | Mythic+, history  | `mplus_archive_runs`, `mplus_archive_characters`                                              |
 | Raids             | `raids`, `guilds`, `bosses`                                                                    |
 | News              | `forum_posts`                                                                                 |
+| Mounts and gear   | `mounts`, `gear`                                                                              |
 | Internal          | `quota_windows`, `hidden_entries`                                                             |
 
 A few things to know before reading it:

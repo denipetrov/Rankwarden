@@ -109,14 +109,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         name: 'Deadly Gladiator',
         reward: null,
         title: 'Deadly Gladiator',
-        mount: null,
-        item: null,
-      },
-      {
-        achievementId: 3096,
-        name: "Deadly Gladiator's Frost Wyrm",
-        reward: null,
-        title: null,
         mount: {
           id: 313,
           name: "Deadly Gladiator's Frost Wyrm",
@@ -136,14 +128,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         name: 'Furious Gladiator',
         reward: null,
         title: 'Furious Gladiator',
-        mount: null,
-        item: null,
-      },
-      {
-        achievementId: 3756,
-        name: "Furious Gladiator's Frost Wyrm",
-        reward: null,
-        title: null,
         mount: {
           id: 317,
           name: "Furious Gladiator's Frost Wyrm",
@@ -163,14 +147,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         name: 'Relentless Gladiator',
         reward: null,
         title: 'Relentless Gladiator',
-        mount: null,
-        item: null,
-      },
-      {
-        achievementId: 3757,
-        name: "Relentless Gladiator's Frost Wyrm",
-        reward: null,
-        title: null,
         mount: {
           id: 340,
           name: "Relentless Gladiator's Frost Wyrm",
@@ -190,14 +166,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         name: 'Wrathful Gladiator',
         reward: null,
         title: 'Wrathful Gladiator',
-        mount: null,
-        item: null,
-      },
-      {
-        achievementId: 4600,
-        name: "Wrathful Gladiator's Frost Wyrm",
-        reward: null,
-        title: null,
         mount: {
           id: 358,
           name: "Wrathful Gladiator's Frost Wyrm",
@@ -217,14 +185,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         name: 'Vicious Gladiator',
         reward: null,
         title: 'Vicious Gladiator',
-        mount: null,
-        item: null,
-      },
-      {
-        achievementId: 6003,
-        name: "Vicious Gladiator's Twilight Drake",
-        reward: null,
-        title: null,
         mount: {
           id: 424,
           name: "Vicious Gladiator's Twilight Drake",
@@ -260,14 +220,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         name: 'Ruthless Gladiator',
         reward: null,
         title: 'Ruthless Gladiator',
-        mount: null,
-        item: null,
-      },
-      {
-        achievementId: 6322,
-        name: "Ruthless Gladiator's Twilight Drake",
-        reward: null,
-        title: null,
         mount: {
           id: 428,
           name: "Ruthless Gladiator's Twilight Drake",
@@ -303,14 +255,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         name: 'Cataclysmic Gladiator',
         reward: null,
         title: 'Cataclysmic Gladiator',
-        mount: null,
-        item: null,
-      },
-      {
-        achievementId: 6741,
-        name: "Cataclysmic Gladiator's Twilight Drake",
-        reward: null,
-        title: null,
         mount: {
           id: 467,
           name: "Cataclysmic Gladiator's Twilight Drake",
@@ -346,14 +290,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         name: 'Malevolent Gladiator',
         reward: null,
         title: 'Malevolent Gladiator',
-        mount: null,
-        item: null,
-      },
-      {
-        achievementId: 8216,
-        name: "Malevolent Gladiator's Cloud Serpent",
-        reward: null,
-        title: null,
         mount: {
           id: 541,
           name: "Malevolent Gladiator's Cloud Serpent",
@@ -389,14 +325,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         name: 'Tyrannical Gladiator',
         reward: null,
         title: 'Tyrannical Gladiator',
-        mount: null,
-        item: null,
-      },
-      {
-        achievementId: 8678,
-        name: "Tyrannical Gladiator's Cloud Serpent",
-        reward: null,
-        title: null,
         mount: {
           id: 562,
           name: "Tyrannical Gladiator's Cloud Serpent",
@@ -440,7 +368,12 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         name: 'Gladiator: Season 14',
         reward: 'Seasonal Character Title: Gladiator',
         title: 'Gladiator',
-        mount: null,
+        mount: {
+          id: 563,
+          name: "Grievous Gladiator's Cloud Serpent",
+          creatureDisplayId: 51360,
+          image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-51360.jpg',
+        },
         item: null,
       },
       {
@@ -465,19 +398,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         reward: 'Seasonal Character Title: Challenger',
         title: 'Challenger',
         mount: null,
-        item: null,
-      },
-      {
-        achievementId: 8705,
-        name: "Grievous Gladiator's Cloud Serpent",
-        reward: null,
-        title: null,
-        mount: {
-          id: 563,
-          name: "Grievous Gladiator's Cloud Serpent",
-          creatureDisplayId: 51360,
-          image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-51360.jpg',
-        },
         item: null,
       },
       {
@@ -507,17 +427,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
           name: 'Vicious Saddle',
         },
       },
-      {
-        achievementId: 8485,
-        name: 'Grievous Combatant',
-        reward: 'Mount Reward: Vicious Saddle',
-        title: null,
-        mount: null,
-        item: {
-          id: 103533,
-          name: 'Vicious Saddle',
-        },
-      },
     ],
   },
   {
@@ -537,7 +446,12 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         name: 'Gladiator: Season 15',
         reward: 'Seasonal Character Title: Gladiator',
         title: 'Gladiator',
-        mount: null,
+        mount: {
+          id: 564,
+          name: "Prideful Gladiator's Cloud Serpent",
+          creatureDisplayId: 51359,
+          image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-51359.jpg',
+        },
         item: null,
       },
       {
@@ -565,19 +479,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         item: null,
       },
       {
-        achievementId: 8707,
-        name: "Prideful Gladiator's Cloud Serpent",
-        reward: null,
-        title: null,
-        mount: {
-          id: 564,
-          name: "Prideful Gladiator's Cloud Serpent",
-          creatureDisplayId: 51359,
-          image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-51359.jpg',
-        },
-        item: null,
-      },
-      {
         achievementId: 8658,
         name: 'Hero of the Alliance: Prideful',
         reward: null,
@@ -595,17 +496,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
       },
       {
         achievementId: 8641,
-        name: 'Prideful Combatant',
-        reward: 'Mount Reward: Vicious Saddle',
-        title: null,
-        mount: null,
-        item: {
-          id: 103533,
-          name: 'Vicious Saddle',
-        },
-      },
-      {
-        achievementId: 8642,
         name: 'Prideful Combatant',
         reward: 'Mount Reward: Vicious Saddle',
         title: null,
@@ -670,19 +560,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         item: null,
       },
       {
-        achievementId: 9229,
-        name: "Primal Gladiator's Felblood Gronnling",
-        reward: null,
-        title: null,
-        mount: {
-          id: 759,
-          name: "Primal Gladiator's Felblood Gronnling",
-          creatureDisplayId: 63956,
-          image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-63956.jpg',
-        },
-        item: null,
-      },
-      {
         achievementId: 9230,
         name: 'Hero of the Alliance: Primal',
         reward: null,
@@ -700,17 +577,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
       },
       {
         achievementId: 9236,
-        name: 'Primal Combatant',
-        reward: 'Mount Reward: Vicious Saddle',
-        title: null,
-        mount: null,
-        item: {
-          id: 103533,
-          name: 'Vicious Saddle',
-        },
-      },
-      {
-        achievementId: 9238,
         name: 'Primal Combatant',
         reward: 'Mount Reward: Vicious Saddle',
         title: null,
@@ -823,19 +689,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         item: null,
       },
       {
-        achievementId: 10137,
-        name: "Wild Gladiator's Felblood Gronnling",
-        reward: null,
-        title: null,
-        mount: {
-          id: 760,
-          name: "Wild Gladiator's Felblood Gronnling",
-          creatureDisplayId: 64378,
-          image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-64378.jpg',
-        },
-        item: null,
-      },
-      {
         achievementId: 10102,
         name: 'Hero of the Alliance: Wild',
         reward: null,
@@ -853,17 +706,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
       },
       {
         achievementId: 10092,
-        name: 'Wild Combatant',
-        reward: 'Mount Reward: Vicious Saddle',
-        title: null,
-        mount: null,
-        item: {
-          id: 103533,
-          name: 'Vicious Saddle',
-        },
-      },
-      {
-        achievementId: 10093,
         name: 'Wild Combatant',
         reward: 'Mount Reward: Vicious Saddle',
         title: null,
@@ -976,19 +818,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         item: null,
       },
       {
-        achievementId: 10146,
-        name: "Warmongering Gladiator's Felblood Gronnling",
-        reward: null,
-        title: null,
-        mount: {
-          id: 761,
-          name: "Warmongering Gladiator's Felblood Gronnling",
-          creatureDisplayId: 64377,
-          image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-64377.jpg',
-        },
-        item: null,
-      },
-      {
         achievementId: 10114,
         name: 'Hero of the Alliance: Warmongering',
         reward: null,
@@ -1006,17 +835,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
       },
       {
         achievementId: 10094,
-        name: 'Warmongering Combatant',
-        reward: 'Mount Reward: Vicious Saddle',
-        title: null,
-        mount: null,
-        item: {
-          id: 103533,
-          name: 'Vicious Saddle',
-        },
-      },
-      {
-        achievementId: 10095,
         name: 'Warmongering Combatant',
         reward: 'Mount Reward: Vicious Saddle',
         title: null,
@@ -1129,19 +947,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         item: null,
       },
       {
-        achievementId: 10999,
-        name: "Vindictive Gladiator's Storm Dragon",
-        reward: null,
-        title: null,
-        mount: {
-          id: 848,
-          name: "Vindictive Gladiator's Storm Dragon",
-          creatureDisplayId: 73315,
-          image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-73315.jpg',
-        },
-        item: null,
-      },
-      {
         achievementId: 11018,
         name: 'Hero of the Alliance: Vindictive',
         reward: null,
@@ -1159,17 +964,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
       },
       {
         achievementId: 10997,
-        name: 'Vindictive Combatant',
-        reward: 'Mount Reward: Vicious Saddle',
-        title: null,
-        mount: null,
-        item: {
-          id: 103533,
-          name: 'Vicious Saddle',
-        },
-      },
-      {
-        achievementId: 10998,
         name: 'Vindictive Combatant',
         reward: 'Mount Reward: Vicious Saddle',
         title: null,
@@ -1234,19 +1028,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         item: null,
       },
       {
-        achievementId: 11000,
-        name: "Fearless Gladiator's Storm Dragon",
-        reward: null,
-        title: null,
-        mount: {
-          id: 849,
-          name: "Fearless Gladiator's Storm Dragon",
-          creatureDisplayId: 73316,
-          image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-73316.jpg',
-        },
-        item: null,
-      },
-      {
         achievementId: 11030,
         name: 'Hero of the Alliance: Fearless',
         reward: null,
@@ -1264,17 +1045,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
       },
       {
         achievementId: 11003,
-        name: 'Fearless Combatant',
-        reward: 'Mount Reward: Vicious Saddle',
-        title: null,
-        mount: null,
-        item: {
-          id: 103533,
-          name: 'Vicious Saddle',
-        },
-      },
-      {
-        achievementId: 11004,
         name: 'Fearless Combatant',
         reward: 'Mount Reward: Vicious Saddle',
         title: null,
@@ -1339,19 +1109,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         item: null,
       },
       {
-        achievementId: 11001,
-        name: "Cruel Gladiator's Storm Dragon",
-        reward: null,
-        title: null,
-        mount: {
-          id: 850,
-          name: "Cruel Gladiator's Storm Dragon",
-          creatureDisplayId: 73317,
-          image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-73317.jpg',
-        },
-        item: null,
-      },
-      {
         achievementId: 11043,
         name: 'Hero of the Alliance: Cruel',
         reward: null,
@@ -1369,17 +1126,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
       },
       {
         achievementId: 11005,
-        name: 'Cruel Combatant',
-        reward: 'Mount Reward: Vicious Saddle',
-        title: null,
-        mount: null,
-        item: {
-          id: 103533,
-          name: 'Vicious Saddle',
-        },
-      },
-      {
-        achievementId: 11008,
         name: 'Cruel Combatant',
         reward: 'Mount Reward: Vicious Saddle',
         title: null,
@@ -1444,19 +1190,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         item: null,
       },
       {
-        achievementId: 11002,
-        name: "Ferocious Gladiator's Storm Dragon",
-        reward: null,
-        title: null,
-        mount: {
-          id: 851,
-          name: "Ferocious Gladiator's Storm Dragon",
-          creatureDisplayId: 73319,
-          image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-73319.jpg',
-        },
-        item: null,
-      },
-      {
         achievementId: 11056,
         name: 'Hero of the Alliance: Ferocious',
         reward: null,
@@ -1474,17 +1207,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
       },
       {
         achievementId: 11009,
-        name: 'Ferocious Combatant',
-        reward: 'Mount Reward: Vicious Saddle',
-        title: null,
-        mount: null,
-        item: {
-          id: 103533,
-          name: 'Vicious Saddle',
-        },
-      },
-      {
-        achievementId: 11010,
         name: 'Ferocious Combatant',
         reward: 'Mount Reward: Vicious Saddle',
         title: null,
@@ -1549,19 +1271,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         item: null,
       },
       {
-        achievementId: 13450,
-        name: "Fierce Gladiator's Storm Dragon",
-        reward: null,
-        title: null,
-        mount: {
-          id: 852,
-          name: "Fierce Gladiator's Storm Dragon",
-          creatureDisplayId: 73320,
-          image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-73320.jpg',
-        },
-        item: null,
-      },
-      {
         achievementId: 12037,
         name: 'Hero of the Alliance: Fierce',
         reward: null,
@@ -1579,17 +1288,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
       },
       {
         achievementId: 12031,
-        name: 'Fierce Combatant',
-        reward: 'Mount Reward: Vicious Saddle',
-        title: null,
-        mount: null,
-        item: {
-          id: 103533,
-          name: 'Vicious Saddle',
-        },
-      },
-      {
-        achievementId: 12032,
         name: 'Fierce Combatant',
         reward: 'Mount Reward: Vicious Saddle',
         title: null,
@@ -1654,19 +1352,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         item: null,
       },
       {
-        achievementId: 12139,
-        name: "Dominant Gladiator's Storm Dragon",
-        reward: null,
-        title: null,
-        mount: {
-          id: 853,
-          name: "Dominant Gladiator's Storm Dragon",
-          creatureDisplayId: 73321,
-          image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-73321.jpg',
-        },
-        item: null,
-      },
-      {
         achievementId: 12173,
         name: 'Hero of the Alliance: Dominant',
         reward: null,
@@ -1684,17 +1369,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
       },
       {
         achievementId: 12136,
-        name: 'Dominant Combatant',
-        reward: 'Mount Reward: Vicious Saddle',
-        title: null,
-        mount: null,
-        item: {
-          id: 103533,
-          name: 'Vicious Saddle',
-        },
-      },
-      {
-        achievementId: 12137,
         name: 'Dominant Combatant',
         reward: 'Mount Reward: Vicious Saddle',
         title: null,
@@ -1759,19 +1433,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         item: null,
       },
       {
-        achievementId: 12140,
-        name: "Demonic Gladiator's Storm Dragon",
-        reward: null,
-        title: null,
-        mount: {
-          id: 948,
-          name: "Demonic Gladiator's Storm Dragon",
-          creatureDisplayId: 76533,
-          image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-76533.jpg',
-        },
-        item: null,
-      },
-      {
         achievementId: 12197,
         name: 'Hero of the Alliance: Demonic',
         reward: null,
@@ -1789,17 +1450,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
       },
       {
         achievementId: 12199,
-        name: 'Demonic Combatant',
-        reward: 'Mount Reward: Vicious Saddle',
-        title: null,
-        mount: null,
-        item: {
-          id: 103533,
-          name: 'Vicious Saddle',
-        },
-      },
-      {
-        achievementId: 12200,
         name: 'Demonic Combatant',
         reward: 'Mount Reward: Vicious Saddle',
         title: null,
@@ -1877,19 +1527,6 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
         reward: 'Seasonal Character Title: Combatant',
         title: 'Combatant',
         mount: null,
-        item: null,
-      },
-      {
-        achievementId: 13093,
-        name: "Dread Gladiator's Proto-Drake",
-        reward: null,
-        title: null,
-        mount: {
-          id: 1030,
-          name: "Dread Gladiator's Proto-Drake",
-          creatureDisplayId: 82809,
-          image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-82809.jpg',
-        },
         item: null,
       },
       {

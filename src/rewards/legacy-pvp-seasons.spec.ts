@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { LEGACY_PVP_SEASONS } from './legacy-pvp-seasons.js';
+import { distinctRewards } from './season-achievements.js';
 
 describe('LEGACY_PVP_SEASONS', () => {
   it('covers every season before the first Blizzard serves rewards for, once each', () => {
@@ -33,5 +34,21 @@ describe('LEGACY_PVP_SEASONS', () => {
     );
 
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("lists each reward once, not once per faction's copy", () => {
+    for (const season of LEGACY_PVP_SEASONS) {
+      expect(distinctRewards(season.achievements), `season ${season.seasonId}`).toEqual(
+        season.achievements,
+      );
+    }
+  });
+
+  it('gives a mount only as the reward of a title achievement, never as an entry of its own', () => {
+    for (const season of LEGACY_PVP_SEASONS) {
+      for (const achievement of season.achievements) {
+        if (achievement.mount) expect(achievement.title, achievement.name).not.toBeNull();
+      }
+    }
   });
 });

@@ -290,6 +290,9 @@ export const envSchema = z.object({
     'data/wow/media/creature-display/{creatureDisplayId}',
     ['creatureDisplayId'],
   ),
+  /** Item search: `name.en_US`, `orderby`, `_pageSize` and an `id=[from,]` range as query. */
+  BLIZZARD_PATH_ITEM_SEARCH: pathTemplate('data/wow/search/item'),
+  BLIZZARD_PATH_ITEM: pathTemplate('data/wow/item/{itemId}', ['itemId']),
   BLIZZARD_PATH_CHARACTER_PROFILE: pathTemplate(
     'profile/wow/character/{realmSlug}/{characterName}',
     ['realmSlug', 'characterName'],
@@ -706,6 +709,22 @@ export const envSchema = z.object({
    */
   NEWS_REQUEST_DELAY_MS: z.coerce.number().int().nonnegative().default(1_000),
   NEWS_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
+
+  /**
+   * Keeps the PvP Gladiator sets in `gear`: Blizzard's "Ensemble: [Elite ]<Prefix>
+   * Gladiator's …" items, each with its classes and seasons. Off by default like every job added after
+   * the first release, so a deployment opts in.
+   */
+  GEAR_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /**
+   * How often Blizzard's item search is walked for new Gladiator sets: about three
+   * requests, plus one per set not stored yet. The first run comes once the
+   * first sweep and enrichment pass are done.
+   */
+  GEAR_INTERVAL_MS: z.coerce.number().int().positive().default(86_400_000),
 
   /**
    * Keeps each raid's boards — the top hundred guilds at each difficulty — and

@@ -66,6 +66,12 @@ export class FakeBlizzard {
    * which the client reads as "Blizzard does not know it".
    */
   readonly staticData = new Map<string, unknown>();
+  /**
+   * The items the item search finds (`data/wow/search/item`), by id and English
+   * name. Served as Blizzard does: a word match on `name.en_US`, in id order,
+   * from the `id=[from,]` range, at most 1,000 results however paged.
+   */
+  readonly searchableItems: { id: number; name: string }[] = [];
   private inFlight = 0;
 
   constructor(private readonly world: World) {}
@@ -104,10 +110,12 @@ export class FakeBlizzard {
       if (this.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.delayMs));
 
       const payload =
-        options.namespace === 'static' &&
-        /^data\/wow\/(achievement|mount|media\/creature-display)/.test(path)
-          ? this.routeStatic(path)
-          : this.route(region as WorldRegion, path);
+        options.namespace === 'static' && path === 'data/wow/search/item'
+          ? this.searchItems(options.searchParams ?? {})
+          : options.namespace === 'static' &&
+              /^data\/wow\/(achievement|mount|media\/creature-display|item\/)/.test(path)
+            ? this.routeStatic(path)
+            : this.route(region as WorldRegion, path);
 
       // Mirrors the real client, which rejects an empty body as a transport
       // failure rather than letting `''` travel on to fail at the zod boundary
@@ -130,6 +138,28 @@ export class FakeBlizzard {
     } finally {
       this.inFlight -= 1;
     }
+  }
+
+  private searchItems(params: Record<string, string | number>): unknown {
+    const words = String(params['name.en_US'] ?? '')
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
+    const from = Number(/^\[(\d+),\]$/.exec(String(params.id ?? ''))?.[1] ?? 0);
+    const size = Math.min(Number(params._pageSize ?? 100), 1_000);
+    const matching = this.searchableItems
+      .filter((item) => item.id >= from)
+      .filter((item) => words.every((word) => item.name.toLowerCase().includes(word)))
+      .sort((a, b) => a.id - b.id)
+      .slice(0, size);
+
+    return {
+      page: 1,
+      pageSize: matching.length,
+      results: matching.map((item) => ({
+        data: { id: item.id, name: { en_US: item.name, de_DE: `${item.name} (de)` } },
+      })),
+    };
   }
 
   private routeStatic(path: string): unknown {
