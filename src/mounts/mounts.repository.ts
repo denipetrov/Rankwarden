@@ -4,7 +4,7 @@ import { MOUNTS_COLLECTION } from '../database/collections.js';
 import { MongoService } from '../database/mongo.service.js';
 import type { MountDocument } from './mount.entity.js';
 import type { StaticViciousMount } from './static-vicious-mounts.js';
-import type { ViciousMountRef } from './vicious-mounts.js';
+import type { MountItem, ViciousMountRef } from './vicious-mounts.js';
 
 /** Storage for `mounts`. */
 @Injectable()
@@ -28,7 +28,12 @@ export class MountsRepository {
         updateOne: {
           filter: { id: mount.id },
           update: {
-            $set: { ...mount, type: 'vicious' as const, source: 'static' as const },
+            $set: {
+              ...mount,
+              itemCandidateIds: [],
+              type: 'vicious' as const,
+              source: 'static' as const,
+            },
             $setOnInsert: { addedAt: now },
           },
           upsert: true,
@@ -45,6 +50,27 @@ export class MountsRepository {
     return this.mounts
       .find({ type: 'vicious' }, { projection: { _id: 0, id: 1, faction: 1, seasonId: 1 } })
       .toArray();
+  }
+
+  /** The item ids stored against mounts: an item taken is no other mount's. */
+  async itemIds(): Promise<Set<number>> {
+    const ids = await this.mounts.distinct('itemId', { itemId: { $ne: null } });
+
+    return new Set(ids.filter((id): id is number => typeof id === 'number'));
+  }
+
+  /** Mounts stored at runtime before `itemId` existed: their item is looked up once. */
+  withoutItemId(): Promise<Pick<MountDocument, 'id' | 'name' | 'faction'>[]> {
+    return this.mounts
+      .find(
+        { type: 'vicious', itemId: { $exists: false } },
+        { projection: { _id: 0, id: 1, name: 1, faction: 1 } },
+      )
+      .toArray();
+  }
+
+  async setItem(id: number, item: MountItem): Promise<void> {
+    await this.mounts.updateOne({ id }, { $set: item });
   }
 
   /**

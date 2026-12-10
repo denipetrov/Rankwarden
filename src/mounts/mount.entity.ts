@@ -26,6 +26,18 @@ export interface MountDocument {
   /** Always `vicious` for now: the collection is named for what it holds, not for this kind. */
   type: 'vicious';
   name: string;
+  /**
+   * The item that teaches the mount (for a Wowhead link, as a Gladiator
+   * mount's `item.id`); null when Blizzard serves none, or none that can be
+   * told apart from the other side's item of the same name.
+   */
+  itemId: number | null;
+  /**
+   * When `itemId` is null because Blizzard cannot tell a pair's items apart
+   * (same name, no faction on either), the items the mount's is one of,
+   * ascending; one of them is the other side's. Empty otherwise.
+   */
+  itemCandidateIds: number[];
   faction: MountFaction | null;
   /** The mount's model, for a 3D viewer; null if Blizzard has none. */
   creatureDisplayId: number | null;

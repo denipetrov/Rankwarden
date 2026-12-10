@@ -3,7 +3,7 @@ import type { MountDocument } from './mount.entity.js';
 /** A Vicious mount as shipped: the stored document without what the service adds. */
 export type StaticViciousMount = Pick<
   MountDocument,
-  'id' | 'name' | 'faction' | 'creatureDisplayId' | 'image' | 'seasonId'
+  'id' | 'name' | 'itemId' | 'faction' | 'creatureDisplayId' | 'image' | 'seasonId'
 >;
 
 /**
@@ -21,6 +21,13 @@ export type StaticViciousMount = Pick<
  * per faction, and the mounts' source text names the season from 30 on. Later
  * pairs are placed at runtime (`assignViciousMounts`).
  *
+ * `itemId` is the Blizzard item whose Use spell is the mount's summon spell
+ * (the game client's Mount `SourceSpellID`, wago.tools): the only exact link,
+ * since an Alliance and a Horde mount often share a name and, from Dragonflight
+ * on, their items carry no faction. Each id was read back from Blizzard's item
+ * data (2026-12-10). The older ones are named for the reins ("Reins of the
+ * Vicious Warsaber").
+ *
  * `seasonId: null` marks a Vicious mount no season awards: those added by
  * patch before BfA (bought with a Vicious Saddle), "Vicious Gladiator's Twilight
  * Drake" (season 9's Gladiator mount) and the Trading Post's "Vicious Snapvine".
@@ -30,6 +37,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 422,
     name: 'Vicious War Steed',
+    itemId: 70909,
     faction: 'ALLIANCE',
     creatureDisplayId: 38668,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-38668.jpg',
@@ -38,6 +46,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 423,
     name: 'Vicious War Wolf',
+    itemId: 70910,
     faction: 'HORDE',
     creatureDisplayId: 38607,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-38607.jpg',
@@ -46,6 +55,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 424,
     name: "Vicious Gladiator's Twilight Drake",
+    itemId: 71339,
     faction: null,
     creatureDisplayId: 38756,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-38756.jpg',
@@ -54,6 +64,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 554,
     name: 'Vicious Kaldorei Warsaber',
+    itemId: 102514,
     faction: 'ALLIANCE',
     creatureDisplayId: 51037,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-51037.jpg',
@@ -62,6 +73,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 555,
     name: 'Vicious Skeletal Warhorse',
+    itemId: 102533,
     faction: 'HORDE',
     creatureDisplayId: 51048,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-51048.jpg',
@@ -70,6 +82,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 640,
     name: 'Vicious War Ram',
+    itemId: 116777,
     faction: 'ALLIANCE',
     creatureDisplayId: 60574,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-60574.jpg',
@@ -78,6 +91,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 641,
     name: 'Vicious War Raptor',
+    itemId: 116778,
     faction: 'HORDE',
     creatureDisplayId: 60575,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-60575.jpg',
@@ -86,6 +100,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 755,
     name: 'Vicious War Mechanostrider',
+    itemId: 124089,
     faction: 'ALLIANCE',
     creatureDisplayId: 63249,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-63249.jpg',
@@ -94,6 +109,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 756,
     name: 'Vicious War Kodo',
+    itemId: 124540,
     faction: 'HORDE',
     creatureDisplayId: 63580,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-63580.jpg',
@@ -102,6 +118,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 841,
     name: 'Vicious Gilnean Warhorse',
+    itemId: 140353,
     faction: 'ALLIANCE',
     creatureDisplayId: 71973,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-71973.jpg',
@@ -110,6 +127,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 842,
     name: 'Vicious War Trike',
+    itemId: 140354,
     faction: 'HORDE',
     creatureDisplayId: 71816,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-71816.jpg',
@@ -118,6 +136,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 843,
     name: 'Vicious Warstrider',
+    itemId: 140348,
     faction: 'HORDE',
     creatureDisplayId: 71975,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-71975.jpg',
@@ -126,6 +145,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 844,
     name: 'Vicious War Elekk',
+    itemId: 140350,
     faction: 'ALLIANCE',
     creatureDisplayId: 72020,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-72020.jpg',
@@ -134,6 +154,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 873,
     name: 'Vicious War Bear',
+    itemId: 142234,
     faction: 'ALLIANCE',
     creatureDisplayId: 73805,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-73805.jpg',
@@ -142,6 +163,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 874,
     name: 'Vicious War Bear',
+    itemId: 142235,
     faction: 'HORDE',
     creatureDisplayId: 73806,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-73806.jpg',
@@ -150,6 +172,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 876,
     name: 'Vicious War Lion',
+    itemId: 142237,
     faction: 'ALLIANCE',
     creatureDisplayId: 73817,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-73817.jpg',
@@ -158,6 +181,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 882,
     name: 'Vicious War Scorpion',
+    itemId: 142437,
     faction: 'HORDE',
     creatureDisplayId: 74034,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-74034.jpg',
@@ -166,6 +190,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 900,
     name: 'Vicious War Turtle',
+    itemId: 143648,
     faction: 'ALLIANCE',
     creatureDisplayId: 74320,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-74320.jpg',
@@ -174,6 +199,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 901,
     name: 'Vicious War Turtle',
+    itemId: 143649,
     faction: 'HORDE',
     creatureDisplayId: 74321,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-74321.jpg',
@@ -182,6 +208,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 945,
     name: 'Vicious War Fox',
+    itemId: 152870,
     faction: 'ALLIANCE',
     creatureDisplayId: 76427,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-76427.jpg',
@@ -190,6 +217,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 946,
     name: 'Vicious War Fox',
+    itemId: 152869,
     faction: 'HORDE',
     creatureDisplayId: 76426,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-76426.jpg',
@@ -198,6 +226,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1026,
     name: 'Vicious War Basilisk',
+    itemId: 163121,
     faction: 'HORDE',
     creatureDisplayId: 82528,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-82528.jpg',
@@ -206,6 +235,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1027,
     name: 'Vicious War Basilisk',
+    itemId: 163122,
     faction: 'ALLIANCE',
     creatureDisplayId: 82527,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-82527.jpg',
@@ -214,6 +244,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1045,
     name: 'Vicious War Clefthoof',
+    itemId: 163124,
     faction: 'HORDE',
     creatureDisplayId: 85393,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-85393.jpg',
@@ -222,6 +253,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1050,
     name: 'Vicious War Riverbeast',
+    itemId: 163123,
     faction: 'ALLIANCE',
     creatureDisplayId: 85888,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-85888.jpg',
@@ -230,6 +262,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1194,
     name: 'Vicious White Warsaber',
+    itemId: 173714,
     faction: 'ALLIANCE',
     creatureDisplayId: 88753,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-88753.jpg',
@@ -238,6 +271,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1195,
     name: 'Vicious Black Warsaber',
+    itemId: 165019,
     faction: 'ALLIANCE',
     creatureDisplayId: 88755,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-88755.jpg',
@@ -246,6 +280,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1196,
     name: 'Vicious Black Bonesteed',
+    itemId: 165020,
     faction: 'HORDE',
     creatureDisplayId: 88760,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-88760.jpg',
@@ -254,6 +289,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1197,
     name: 'Vicious White Bonesteed',
+    itemId: 173713,
     faction: 'HORDE',
     creatureDisplayId: 88759,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-88759.jpg',
@@ -262,6 +298,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1351,
     name: 'Vicious War Spider',
+    itemId: 184014,
     faction: 'ALLIANCE',
     creatureDisplayId: 96782,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-96782.jpg',
@@ -270,6 +307,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1352,
     name: 'Vicious War Spider',
+    itemId: 184013,
     faction: 'HORDE',
     creatureDisplayId: 96783,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-96783.jpg',
@@ -278,6 +316,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1451,
     name: 'Vicious War Croaker',
+    itemId: 187680,
     faction: 'HORDE',
     creatureDisplayId: 100260,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-100260.jpg',
@@ -286,6 +325,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1452,
     name: 'Vicious War Croaker',
+    itemId: 187681,
     faction: 'ALLIANCE',
     creatureDisplayId: 100261,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-100261.jpg',
@@ -294,6 +334,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1459,
     name: 'Vicious War Gorm',
+    itemId: 186179,
     faction: 'HORDE',
     creatureDisplayId: 100580,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-100580.jpg',
@@ -302,6 +343,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1460,
     name: 'Vicious War Gorm',
+    itemId: 186178,
     faction: 'ALLIANCE',
     creatureDisplayId: 100579,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-100579.jpg',
@@ -310,6 +352,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1465,
     name: 'Vicious Warstalker',
+    itemId: 187644,
     faction: 'ALLIANCE',
     creatureDisplayId: 100678,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-100678.jpg',
@@ -318,6 +361,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1466,
     name: 'Vicious Warstalker',
+    itemId: 187642,
     faction: 'HORDE',
     creatureDisplayId: 100679,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-100679.jpg',
@@ -326,6 +370,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1688,
     name: 'Vicious Sabertooth',
+    itemId: 201789,
     faction: 'ALLIANCE',
     creatureDisplayId: 106798,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-106798.jpg',
@@ -334,6 +379,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1689,
     name: 'Vicious Sabertooth',
+    itemId: 201788,
     faction: 'HORDE',
     creatureDisplayId: 106800,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-106800.jpg',
@@ -342,6 +388,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1740,
     name: 'Vicious War Snail',
+    itemId: 205246,
     faction: 'ALLIANCE',
     creatureDisplayId: 112358,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-112358.jpg',
@@ -350,6 +397,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1741,
     name: 'Vicious War Snail',
+    itemId: 205245,
     faction: 'HORDE',
     creatureDisplayId: 112359,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-112359.jpg',
@@ -358,6 +406,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1819,
     name: 'Vicious Moonbeast',
+    itemId: 210070,
     faction: 'ALLIANCE',
     creatureDisplayId: 114381,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-114381.jpg',
@@ -366,6 +415,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 1820,
     name: 'Vicious Moonbeast',
+    itemId: 210069,
     faction: 'HORDE',
     creatureDisplayId: 114391,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-114391.jpg',
@@ -374,6 +424,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 2056,
     name: 'Vicious Dreamtalon',
+    itemId: 213439,
     faction: 'ALLIANCE',
     creatureDisplayId: 117077,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-117077.jpg',
@@ -382,6 +433,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 2057,
     name: 'Vicious Dreamtalon',
+    itemId: 213440,
     faction: 'HORDE',
     creatureDisplayId: 117078,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-117078.jpg',
@@ -390,6 +442,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 2150,
     name: 'Vicious Skyflayer',
+    itemId: 221813,
     faction: 'HORDE',
     creatureDisplayId: 119274,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-119274.jpg',
@@ -398,6 +451,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 2211,
     name: 'Vicious Skyflayer',
+    itemId: 223511,
     faction: 'ALLIANCE',
     creatureDisplayId: 119716,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-119716.jpg',
@@ -406,6 +460,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 2299,
     name: 'Vicious Electro Eel',
+    itemId: 229988,
     faction: 'HORDE',
     creatureDisplayId: 123006,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-123006.jpg',
@@ -414,6 +469,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 2300,
     name: 'Vicious Electro Eel',
+    itemId: 229989,
     faction: 'ALLIANCE',
     creatureDisplayId: 123007,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-123007.jpg',
@@ -422,6 +478,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 2570,
     name: 'Vicious Void Creeper',
+    itemId: 243157,
     faction: 'ALLIANCE',
     creatureDisplayId: 129220,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-129220.jpg',
@@ -430,6 +487,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 2571,
     name: 'Vicious Void Creeper',
+    itemId: 243159,
     faction: 'HORDE',
     creatureDisplayId: 129221,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-129221.jpg',
@@ -438,6 +496,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 2793,
     name: 'Vicious Snaplizard',
+    itemId: 257502,
     faction: 'HORDE',
     creatureDisplayId: 138128,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-138128.jpg',
@@ -446,6 +505,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 2794,
     name: 'Vicious Snaplizard',
+    itemId: 257504,
     faction: 'ALLIANCE',
     creatureDisplayId: 138129,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-138129.jpg',
@@ -454,6 +514,7 @@ export const STATIC_VICIOUS_MOUNTS: readonly StaticViciousMount[] = [
   {
     id: 2845,
     name: 'Vicious Snapvine',
+    itemId: 262705,
     faction: null,
     creatureDisplayId: 139690,
     image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-139690.jpg',

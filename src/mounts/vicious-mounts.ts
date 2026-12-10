@@ -12,6 +12,48 @@ export function isViciousMount(name: string): boolean {
   return name.startsWith('Vicious ');
 }
 
+/**
+ * Whether an item, by its name, can be the one that teaches the mount named
+ * `mountName`: the same name, or the reins of it ("Reins of the Vicious War
+ * Steed", "Horn of the Vicious War Wolf"). Blizzard's search matches words, so
+ * it also serves every other "Vicious …" item.
+ */
+export function isMountItemName(mountName: string, itemName: string): boolean {
+  return itemName === mountName || itemName.endsWith(` of the ${mountName}`);
+}
+
+/** A mount's item, or the items it can be when Blizzard cannot tell which. */
+export interface MountItem {
+  itemId: number | null;
+  /** Empty unless `itemId` is null for want of telling the items apart. */
+  itemCandidateIds: number[];
+}
+
+/**
+ * The item of a mount among those named for it, once the items already stored
+ * against other mounts are left out: the only one; else the only one that
+ * requires the mount's side; else the only one that does not require the other
+ * side. When that leaves more than one, `itemId` is null and those are the
+ * candidates: an Alliance and a Horde mount share a name, and Blizzard serves
+ * no faction on their items (every pair from Dragonflight on) and no link from
+ * a mount to its item.
+ */
+export function pickMountItem(
+  faction: MountFaction | null,
+  candidates: readonly { id: number; faction: string | null }[],
+): MountItem {
+  const one = (itemId: number | null): MountItem => ({ itemId, itemCandidateIds: [] });
+  if (candidates.length <= 1) return one(candidates[0]?.id ?? null);
+
+  const own = candidates.filter((item) => item.faction !== null && item.faction === faction);
+  if (own.length === 1) return one(own[0].id);
+
+  const open = candidates.filter((item) => item.faction === null || item.faction === faction);
+  if (open.length <= 1) return one(open[0]?.id ?? null);
+
+  return { itemId: null, itemCandidateIds: open.map((item) => item.id).sort((a, b) => a - b) };
+}
+
 const FACTIONS: readonly MountFaction[] = ['ALLIANCE', 'HORDE'];
 
 /**

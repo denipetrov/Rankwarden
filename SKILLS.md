@@ -1800,6 +1800,8 @@ hidden from the API), so they are kept apart, in `mounts` (§5.10.2).
 
 ```js
 { id: 3002, type: 'vicious', name: 'Vicious Lightbloom Boar',
+  itemId: null,                 // the item that teaches it (Wowhead /item=); null if not known
+  itemCandidateIds: [275432, 275433], // when itemId is null for a same-named pair: both items
   faction: 'ALLIANCE',          // | 'HORDE' | null (a mount both sides use)
   creatureDisplayId: 144739,    // the model, for a 3D viewer; null if none
   image: 'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-144739.jpg',
@@ -1824,10 +1826,25 @@ the mount's record says only "Achievement" or "Vendor". So:
   (now bought with a Vicious Saddle), "Vicious Gladiator's Twilight Drake" (season 9's Gladiator
   mount) and the Trading Post's "Vicious Snapvine". `ViciousMountsService` writes the file at
   every start (with `SEASON_REWARDS_ENABLED`), overwriting the same ids, no request.
+- **`itemId`**, for a Wowhead link as a Gladiator mount's `item.id`. Blizzard's mount record
+  names no item, and from Dragonflight on an Alliance and a Horde mount share a name and their
+  items require no faction, so the shipped ids come from the one exact link: the Blizzard item
+  whose Use spell is the mount's summon spell (the client's Mount `SourceSpellID`, wago.tools),
+  each read back from Blizzard (2026-12-10). The older items are named for the reins ("Reins of
+  the Vicious Warsaber").
 - **Later pairs are placed at runtime.** After each sweep (`SeasonRewardsScheduler`) Blizzard's
   `mount/index` is read (cached 12 hours: one request) and every mount named `Vicious …` that
   `mounts` does not hold is read (`mount/{id}` for its faction and model, the model's media for
-  its image: two requests each, once). `assignViciousMounts` then gives them seasons:
+  its image: two requests each, once), and its item is searched by its name (one more request;
+  `isMountItemName` keeps the item of that name or of its reins, and an item already stored
+  against another mount is left out). With two left, each is read for the faction it requires
+  (`pickMountItem`): the one requiring the mount's side, else the one not requiring the other.
+  A pair Blizzard cannot tell apart (no faction on either item: every pair since Dragonflight,
+  season 42's Lightbloom Boars included) is not guessed: each mount gets `itemId: null` and
+  both items in `itemCandidateIds` (ascending; one is the other side's), with a warning.
+  Nothing for the current or upcoming seasons is shipped. A mount stored
+  before the field existed is looked up the same way, once. `assignViciousMounts` then gives
+  them seasons:
   - Starting at the last season with mounts and up to the current one (the newest season any
     region is in), each season takes the new mount of each faction it is missing that is
     **closest by id** to the season before it. Ids are near but not in order (TWW Season 1's
