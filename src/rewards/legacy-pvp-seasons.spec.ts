@@ -11,6 +11,20 @@ describe('LEGACY_PVP_SEASONS', () => {
     expect(new Set(LEGACY_PVP_SEASONS.map((season) => season.label)).size).toBe(26);
   });
 
+  it('gives every season the expansion its label names, the same one for the same name', () => {
+    const byName = new Map<string, number>();
+    for (const { seasonId, label, expansionId } of LEGACY_PVP_SEASONS) {
+      const name = /^(.+) Season \d+$/.exec(label)?.[1];
+      expect(name, `season ${seasonId}`).toBeDefined();
+      expect(byName.get(name!) ?? expansionId, `season ${seasonId}`).toBe(expansionId);
+      byName.set(name!, expansionId);
+    }
+    // In order, one expansion after another: The Burning Crusade (1) to Battle for Azeroth (7).
+    expect([...new Set(LEGACY_PVP_SEASONS.map(({ expansionId }) => expansionId))]).toEqual([
+      1, 2, 3, 4, 5, 6, 7,
+    ]);
+  });
+
   it("gives every season a Gladiator title and the season's Gladiator mount", () => {
     for (const season of LEGACY_PVP_SEASONS) {
       const titles = season.achievements.map((achievement) => achievement.title);

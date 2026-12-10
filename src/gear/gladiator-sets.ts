@@ -17,7 +17,9 @@ import type { GearType } from './gear.entity.js';
  *
  * Weapons come the same two ways: Gladiator arsenals from season 1
  * ("Arsenal: Gladiator's Weapons"), none in Legion (its weapons were
- * artifacts), and Elite ones since Dragonflight. The honor sets
+ * artifacts), and Elite ones since Dragonflight. Most seasons also award a
+ * tabard, "<Prefix> Gladiator's Tabard" (from Wrath's Furious, season 6; some
+ * seasons one per faction), kept with the sets. The honor sets
  * ("Combatant's", "Aspirant's", "Warmonger's") are not Gladiator sets. Two
  * things on a set name seasons:
  *
@@ -32,18 +34,34 @@ import type { GearType } from './gear.entity.js';
  * Gladiator title for the prefix, its label ("Legion Season 3") for the
  * description. A bare "Season 13" is Blizzard's overall season number: the
  * seasons before Warlords carry no label in their achievements' names, so it
- * is the stored season of that number when no label matches.
+ * is the stored season of that number when no label matches. Those seasons'
+ * names by expansion ("Mists of Pandaria Season 2" for 13), which the newer
+ * descriptions use, come with the shipped seasons (`legacy-pvp-seasons.ts`),
+ * and a bare description is stored under them (`properDescription`).
+ *
+ * One season brought no sets of its own: Dragonflight Season 4 (Draconic)
+ * wore Season 3's Verdant sets again (`WORN_AGAIN`).
  */
 
+/**
+ * Seasons that brought no sets of their own and wore an earlier season's
+ * again, by prefix: the Verdant sets (Dragonflight Season 3) are also
+ * Draconic's (Season 4). Only Blizzard's Elite Verdant weapons say "Season 3
+ * & 4"; its armor says "Season 3" alone.
+ */
+const WORN_AGAIN: ReadonlyMap<string, readonly string[]> = new Map([['Verdant', ['Draconic']]]);
+
 /** The words Blizzard's search matches every ensemble and every arsenal by. */
-export const GEAR_SEARCHES = ['Ensemble:', 'Arsenal:'] as const;
+export const GEAR_SEARCHES = ['Ensemble:', 'Arsenal:', 'Tabard'] as const;
 
 const GLADIATOR_SET = /^(Ensemble|Arsenal): (Elite )?(?:(.+?) )?Gladiator's /;
+/** A season's Gladiator tabard: "Galactic Gladiator's Tabard". */
+const GLADIATOR_TABARD = /^(?:(.+?) )?Gladiator's Tabard$/;
 
 /** What a Gladiator set's name says of it. */
 export interface GladiatorSetName {
-  /** An ensemble's armor, or an arsenal's weapons. */
-  kind: 'armor' | 'weapons';
+  /** An ensemble's armor, an arsenal's weapons, or the season's tabard. */
+  kind: 'armor' | 'weapons' | 'tabard';
   /** Whether it is the Elite look. */
   elite: boolean;
   /** Its season's prefix ("Cruel"); null for the first season's, which has none. */
@@ -57,6 +75,11 @@ export interface SeasonNames {
   titles: readonly string[];
   /** Its achievements' names, which carry its label ("Gladiator: Legion Season 3"). */
   names: readonly string[];
+  /**
+   * Its name by expansion where shipped ("Mists of Pandaria Season 3"): the
+   * seasons before Warlords, whose achievements name only the overall number.
+   */
+  label?: string | null;
 }
 
 /** Season ids by prefix and by label, and every stored season, to place sets with. */
@@ -64,14 +87,20 @@ export interface SeasonLookup {
   byPrefix: ReadonlyMap<string, number>;
   byLabel: ReadonlyMap<string, number>;
   seasonIds: ReadonlySet<number>;
+  /** The shipped name by expansion of each season that has one. */
+  labelOf: ReadonlyMap<number, string>;
 }
 
 /**
  * What a Gladiator set's name says of it, or null for any other item:
  * "Ensemble: Elite Cruel Gladiator's Satin Armor" → armor, Elite, "Cruel";
- * "Arsenal: Gladiator's Weapons" → weapons, not Elite, no prefix.
+ * "Arsenal: Gladiator's Weapons" → weapons, not Elite, no prefix;
+ * "Galactic Gladiator's Tabard" → tabard, "Galactic".
  */
 export function gladiatorSet(name: string): GladiatorSetName | null {
+  const tabard = GLADIATOR_TABARD.exec(name);
+  if (tabard) return { kind: 'tabard', elite: false, prefix: tabard[1] ?? null };
+
   const match = GLADIATOR_SET.exec(name);
   return match
     ? {
@@ -84,8 +113,18 @@ export function gladiatorSet(name: string): GladiatorSetName | null {
 
 /** The `gear` type of a Gladiator set. */
 export function gearType({ kind, elite }: GladiatorSetName): GearType {
+  if (kind === 'tabard') return 'gladiator-tabard';
   if (kind === 'weapons') return elite ? 'elite-weapons' : 'gladiator-weapons';
   return elite ? 'elite-set' : 'gladiator-set';
+}
+
+/**
+ * A set's `label`: its season's prefix, as its name carries it ("Ensemble:
+ * Elite Notorious Gladiator's Plate Armor" → "Notorious"); null for the first
+ * season's, which has none, and for any other item.
+ */
+export function gladiatorLabel(name: string): string | null {
+  return gladiatorSet(name)?.prefix ?? null;
 }
 
 /** A season's prefix, from one of its titles: "Cruel Gladiator" → "Cruel"; the plain title has none. */
@@ -143,20 +182,68 @@ export function seasonLookup(seasons: readonly SeasonNames[]): SeasonLookup {
       return prefixes.map((prefix) => [prefix, seasonId] as const);
     }),
   );
+  // Both what its achievements call it ("Warlords Season 1") and its shipped
+  // name ("Warlords of Draenor Season 1"): descriptions use either.
   const byLabel = unique(
-    seasons.flatMap(({ seasonId, names }) => {
-      const label = seasonLabelOf(names);
-      return label ? [[label, seasonId] as const] : [];
-    }),
+    seasons.flatMap(({ seasonId, names, label }) =>
+      [...new Set([seasonLabelOf(names), label])].flatMap((name) =>
+        name ? [[name, seasonId] as const] : [],
+      ),
+    ),
+  );
+  const labelOf = new Map(
+    seasons.flatMap(({ seasonId, label }) => (label ? [[seasonId, label] as const] : [])),
   );
 
-  return { byPrefix, byLabel, seasonIds: new Set(seasons.map(({ seasonId }) => seasonId)) };
+  return {
+    byPrefix,
+    byLabel,
+    seasonIds: new Set(seasons.map(({ seasonId }) => seasonId)),
+    labelOf,
+  };
 }
 
 /**
- * Every season a set was earned in, oldest first: the one its prefix names,
- * every one whose set its Use text names, and every one its description
- * names. Empty while none of them is stored, and for an item that names no
+ * A description as stored: one naming seasons with a shipped name by
+ * expansion is written with that name. A bare "Season 14" (Blizzard's overall
+ * number, on the sets before Warlords) → "Mists of Pandaria Season 3";
+ * "Season 14 Elite" → "Mists of Pandaria Season 3 Elite"; "Warlords Season
+ * 1" → "Warlords of Draenor Season 1". Any other description, one already
+ * named so ("Legion Season 5, 6, & 7" is kept as Blizzard wrote it), or one
+ * naming a season with no shipped name (or not stored yet), is kept as it is.
+ */
+export function properDescription(description: string | null, lookup: SeasonLookup): string | null {
+  const match = description
+    ? /^(?:(.+?) )?Season ([\d\s,&]+?)( Elite)?$/.exec(description.trim())
+    : null;
+  if (!match) return description;
+
+  const named = descriptionLabels(description!).map((label) => {
+    const seasonId = lookup.byLabel.get(label) ?? overallSeason(label, lookup);
+    const shipped = seasonId === undefined ? undefined : lookup.labelOf.get(seasonId);
+    return shipped ? /^(.+) Season (\d+)$/.exec(shipped) : null;
+  });
+  const expansion = named[0]?.[1];
+  if (
+    named.length === 0 ||
+    expansion === match[1] ||
+    named.some((label) => !label || label[1] !== expansion)
+  ) {
+    return description;
+  }
+
+  const numbers = named.map((label) => label![2]);
+  const listed =
+    numbers.length === 1
+      ? numbers[0]
+      : `${numbers.slice(0, -1).join(', ')} & ${numbers[numbers.length - 1]}`;
+  return `${expansion} Season ${listed}${match[3] ?? ''}`;
+}
+
+/**
+ * Every season a set was earned in, oldest first: the one its prefix names
+ * (and any season that wore its sets again, `WORN_AGAIN`), every one whose set
+ * its Use text names, and every one its description names. Empty while none of them is stored, and for an item that names no
  * season ("Ensemble: Gladiator's Ragged Armor": no prefix, no description, no
  * set in its Use text).
  */
@@ -167,8 +254,12 @@ export function gladiatorSetSeasons(
   const seasons = new Set<number>();
   // A name without a prefix places nothing by itself: only its Use text or
   // description can say it is season 1's.
+  const parsed = gladiatorSet(set.name);
+  const own = parsed?.prefix ?? null;
   const prefixes = [
-    gladiatorSet(set.name)?.prefix ?? null,
+    own,
+    // Sets only: a season that wore another's sets still had its own tabard.
+    ...(own && parsed?.kind !== 'tabard' ? (WORN_AGAIN.get(own) ?? []) : []),
     ...(set.useText ? useTextPrefixes(set.useText) : []),
   ];
   for (const prefix of prefixes) {

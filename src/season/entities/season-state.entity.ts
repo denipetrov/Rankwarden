@@ -39,6 +39,13 @@ export interface SeasonStateDocument {
    * `rewards` and cleared with them on a rollover. The same in every region.
    */
   achievements?: SeasonAchievement[];
+  /**
+   * The expansion the season belongs to, in Blizzard's numbering (1 The
+   * Burning Crusade … 11 Midnight), the same as `mplus_seasons.expansionId`:
+   * for grouping seasons. Cleared on a rollover, set again after the next sweep (`SeasonExpansionsService`);
+   * absent until then, null while nothing stored says it.
+   */
+  expansionId?: number | null;
 }
 
 /** Audit record of one season retired from the live collections. */

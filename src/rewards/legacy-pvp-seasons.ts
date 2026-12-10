@@ -18,8 +18,22 @@ import type { SeasonAchievement } from './season-achievement.entity.js';
  */
 export interface LegacyPvpSeason {
   seasonId: number;
-  /** As later seasons name themselves in their achievements. */
+  /**
+   * Its name by expansion, as Blizzard's item descriptions in the game client
+   * give it ("Mists of Pandaria Season 3" for 14, Elite Grievous's; checked on
+   * wago.tools, ItemNameDescription) and as later seasons name themselves in
+   * their achievements. The achievements before Warlords say only the overall
+   * number ("Gladiator: Season 14").
+   */
   label: string;
+  /**
+   * The expansion it belongs to, in Blizzard's numbering (1 The Burning
+   * Crusade … 7 Battle for Azeroth), the one Raider.io's `expansion_id` and
+   * `mplus_seasons.expansionId` use. As the game client's item data has it
+   * for each season's sets (wago.tools, ItemSparse `ExpansionID`: Furious's 2,
+   * Vicious's 3, Grievous's 4, Primal's 5, Cruel's 6, Dread's 7).
+   */
+  expansionId: number;
   achievements: SeasonAchievement[];
 }
 
@@ -27,6 +41,7 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   {
     seasonId: 1,
     label: 'The Burning Crusade Season 1',
+    expansionId: 1,
     achievements: [
       {
         achievementId: null,
@@ -46,6 +61,7 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   {
     seasonId: 2,
     label: 'The Burning Crusade Season 2',
+    expansionId: 1,
     achievements: [
       {
         achievementId: 418,
@@ -65,6 +81,7 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   {
     seasonId: 3,
     label: 'The Burning Crusade Season 3',
+    expansionId: 1,
     achievements: [
       {
         achievementId: 419,
@@ -84,6 +101,7 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   {
     seasonId: 4,
     label: 'The Burning Crusade Season 4',
+    expansionId: 1,
     achievements: [
       {
         achievementId: 420,
@@ -102,7 +120,8 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   },
   {
     seasonId: 5,
-    label: 'Wrath of the Lich King Season 5',
+    label: 'Wrath of the Lich King Season 1',
+    expansionId: 2,
     achievements: [
       {
         achievementId: 3336,
@@ -121,7 +140,8 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   },
   {
     seasonId: 6,
-    label: 'Wrath of the Lich King Season 6',
+    label: 'Wrath of the Lich King Season 2',
+    expansionId: 2,
     achievements: [
       {
         achievementId: 3436,
@@ -140,7 +160,8 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   },
   {
     seasonId: 7,
-    label: 'Wrath of the Lich King Season 7',
+    label: 'Wrath of the Lich King Season 3',
+    expansionId: 2,
     achievements: [
       {
         achievementId: 3758,
@@ -159,7 +180,8 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   },
   {
     seasonId: 8,
-    label: 'Wrath of the Lich King Season 8',
+    label: 'Wrath of the Lich King Season 4',
+    expansionId: 2,
     achievements: [
       {
         achievementId: 4599,
@@ -178,7 +200,8 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   },
   {
     seasonId: 9,
-    label: 'Cataclysm Season 9',
+    label: 'Cataclysm Season 1',
+    expansionId: 3,
     achievements: [
       {
         achievementId: 6002,
@@ -213,7 +236,8 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   },
   {
     seasonId: 10,
-    label: 'Cataclysm Season 10',
+    label: 'Cataclysm Season 2',
+    expansionId: 3,
     achievements: [
       {
         achievementId: 6124,
@@ -248,7 +272,8 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   },
   {
     seasonId: 11,
-    label: 'Cataclysm Season 11',
+    label: 'Cataclysm Season 3',
+    expansionId: 3,
     achievements: [
       {
         achievementId: 6938,
@@ -283,7 +308,8 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   },
   {
     seasonId: 12,
-    label: 'Mists of Pandaria Season 12',
+    label: 'Mists of Pandaria Season 1',
+    expansionId: 4,
     achievements: [
       {
         achievementId: 8214,
@@ -318,7 +344,8 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   },
   {
     seasonId: 13,
-    label: 'Mists of Pandaria Season 13',
+    label: 'Mists of Pandaria Season 2',
+    expansionId: 4,
     achievements: [
       {
         achievementId: 8791,
@@ -353,7 +380,8 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   },
   {
     seasonId: 14,
-    label: 'Mists of Pandaria Season 14',
+    label: 'Mists of Pandaria Season 3',
+    expansionId: 4,
     achievements: [
       {
         achievementId: 8643,
@@ -431,7 +459,8 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   },
   {
     seasonId: 15,
-    label: 'Mists of Pandaria Season 15',
+    label: 'Mists of Pandaria Season 4',
+    expansionId: 4,
     achievements: [
       {
         achievementId: 8666,
@@ -510,6 +539,7 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   {
     seasonId: 16,
     label: 'Warlords of Draenor Season 1',
+    expansionId: 5,
     achievements: [
       {
         achievementId: 9232,
@@ -639,6 +669,7 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   {
     seasonId: 17,
     label: 'Warlords of Draenor Season 2',
+    expansionId: 5,
     achievements: [
       {
         achievementId: 10096,
@@ -768,6 +799,7 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   {
     seasonId: 18,
     label: 'Warlords of Draenor Season 3',
+    expansionId: 5,
     achievements: [
       {
         achievementId: 10097,
@@ -897,6 +929,7 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   {
     seasonId: 19,
     label: 'Legion Season 1',
+    expansionId: 6,
     achievements: [
       {
         achievementId: 11012,
@@ -978,6 +1011,7 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   {
     seasonId: 20,
     label: 'Legion Season 2',
+    expansionId: 6,
     achievements: [
       {
         achievementId: 11014,
@@ -1059,6 +1093,7 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   {
     seasonId: 21,
     label: 'Legion Season 3',
+    expansionId: 6,
     achievements: [
       {
         achievementId: 11037,
@@ -1140,6 +1175,7 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   {
     seasonId: 22,
     label: 'Legion Season 4',
+    expansionId: 6,
     achievements: [
       {
         achievementId: 11062,
@@ -1221,6 +1257,7 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   {
     seasonId: 23,
     label: 'Legion Season 5',
+    expansionId: 6,
     achievements: [
       {
         achievementId: 12010,
@@ -1302,6 +1339,7 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   {
     seasonId: 24,
     label: 'Legion Season 6',
+    expansionId: 6,
     achievements: [
       {
         achievementId: 12134,
@@ -1383,6 +1421,7 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   {
     seasonId: 25,
     label: 'Legion Season 7',
+    expansionId: 6,
     achievements: [
       {
         achievementId: 12185,
@@ -1464,6 +1503,7 @@ export const LEGACY_PVP_SEASONS: readonly LegacyPvpSeason[] = [
   {
     seasonId: 26,
     label: 'Battle for Azeroth Season 1',
+    expansionId: 7,
     achievements: [
       {
         achievementId: 12945,

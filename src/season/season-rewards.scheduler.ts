@@ -12,11 +12,12 @@ import { describeError } from '../common/utils/errors.js';
 import type { Env } from '../config/env.schema.js';
 import { ViciousMountsService } from '../mounts/vicious-mounts.service.js';
 import { SeasonRewardsService } from '../rewards/season-rewards.service.js';
+import { SeasonExpansionsService } from './season-expansions.service.js';
 import { SeasonStateRepository } from './season-state.repository.js';
 import { SeasonService } from './season.service.js';
 
 /**
- * Keeps the current season's titles and rating cutoffs on \`season_state\`, so a
+ * Keeps the current season's titles and rating cutoffs on `season_state`, so a
  * reader can show who would earn a title if the season ended now.
  *
  * A finished season's cutoffs are recorded once, by the archive. The running
@@ -27,11 +28,13 @@ import { SeasonService } from './season.service.js';
  * shared with the archive, so neither costs anything after the first time.
  *
  * After the regions, Blizzard's mount index is checked for new Vicious mounts
- * (\`ViciousMountsService\`), which are given their season in \`mounts\`.
+ * (`ViciousMountsService`), which are given their season in `mounts`, and
+ * every season document is given its expansion (`SeasonExpansionsService`,
+ * from what is stored, no request).
  *
  * Nothing is lost when a read fails: the last cutoffs read for the same season
  * stay in place, and the next sweep tries again. A rollover clears them (see
- * \`SeasonStateRepository.save\`), so a new season never shows the old one's.
+ * `SeasonStateRepository.save`), so a new season never shows the old one's.
  */
 @Injectable()
 export class SeasonRewardsScheduler implements OnApplicationBootstrap, OnModuleDestroy {
@@ -50,6 +53,7 @@ export class SeasonRewardsScheduler implements OnApplicationBootstrap, OnModuleD
     private readonly seasonRewards: SeasonRewardsService,
     private readonly sweeps: SweepEvents,
     private readonly viciousMounts: ViciousMountsService,
+    private readonly expansions: SeasonExpansionsService,
   ) {
     this.regions = config.get('BLIZZARD_REGIONS', { infer: true });
     this.enabled = config.get('SEASON_REWARDS_ENABLED', { infer: true });
@@ -89,6 +93,7 @@ export class SeasonRewardsScheduler implements OnApplicationBootstrap, OnModuleD
           await this.refresh(region);
         }
         await this.refreshViciousMounts();
+        await this.refreshExpansions();
       });
     } finally {
       this.running = false;
@@ -109,6 +114,18 @@ export class SeasonRewardsScheduler implements OnApplicationBootstrap, OnModuleD
     } catch (error) {
       this.logger.warn(
         `Could not check Blizzard's mount index for new Vicious mounts: ${describeError(error)}; ` +
+          'retrying after the next sweep',
+      );
+    }
+  }
+
+  /** Gives every season document its expansion; a failure waits for the next sweep. */
+  private async refreshExpansions(): Promise<void> {
+    try {
+      await this.expansions.refresh();
+    } catch (error) {
+      this.logger.warn(
+        `Could not work out the seasons' expansions: ${describeError(error)}; ` +
           'retrying after the next sweep',
       );
     }

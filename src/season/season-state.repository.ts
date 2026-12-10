@@ -30,17 +30,21 @@ export class SeasonStateRepository {
   /**
    * Records what was observed of a region's season. The rewards are not part of
    * it and are left as they are — unless the season itself changed, when the
-   * old season's rewards are removed first: they describe a ladder that no
-   * longer exists, and showing them under the new season would be wrong.
+   * old season's rewards and expansion are removed first: they describe a
+   * season that is no longer running, and showing them under the new one would
+   * be wrong. The new season's expansion follows after the next sweep.
    */
   async save(
-    state: Omit<SeasonStateDocument, 'rewards' | 'rewardsFetchedAt' | 'achievements'>,
+    state: Omit<
+      SeasonStateDocument,
+      'rewards' | 'rewardsFetchedAt' | 'achievements' | 'expansionId'
+    >,
   ): Promise<void> {
     const { region, ...rest } = state;
 
     await this.state.updateOne(
       { region, seasonId: { $ne: rest.seasonId } },
-      { $unset: { rewards: '', rewardsFetchedAt: '', achievements: '' } },
+      { $unset: { rewards: '', rewardsFetchedAt: '', achievements: '', expansionId: '' } },
     );
     await this.state.updateOne(
       { region },

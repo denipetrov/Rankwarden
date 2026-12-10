@@ -258,7 +258,8 @@ src/
     mplus-archive.repository.ts mplus_archive_runs + mplus_archive_characters
     mplus-archive.service.ts    archives each finished season once
     mplus-archive.scheduler.ts  interval + two warm-up gates
-  season/                       active season per region, daily refresh
+  season/                       active season per region, daily refresh; each season's
+                                expansionId (SeasonExpansionsService, after every sweep)
   leaderboard/                  the sweep, character + rating repositories
   profile/                      background profile enrichment
   representation/               daily spec-representation snapshots
@@ -267,7 +268,7 @@ src/
                                 shared by the archive and the current season; and
                                 SeasonAchievementsService, the season's titles and mounts
                                 read from Blizzard's achievements (§5.10.1)
-  gear/                         PvP Gladiator and Elite armor and weapons and their seasons,
+  gear/                         PvP Gladiator and Elite armor, weapons and tabards and their seasons,
                                 in `gear` (§5.17): the prefix, description and Use text
                                 match, GearService, GearScheduler (daily)
   mounts/                       PvP Vicious mounts and their seasons, in `mounts` (§5.10.2):
@@ -954,6 +955,22 @@ ladder's `ratingCutoff` to show who would earn the title if the season ended now
 - **Vicious mounts.** After the regions, the same run checks Blizzard's mount index for
   Vicious mounts `mounts` does not hold and gives them a season (§5.10.2). A failure there is
   logged and retried after the next sweep; it never holds up the cutoffs.
+- **Expansions.** Then every PvP season document, `archive_seasons` and `season_state` in
+  every region, is given its `expansionId` (`SeasonExpansionsService`), in Blizzard's
+  numbering (1 The Burning Crusade … 11 Midnight), the one `mplus_seasons.expansionId` and
+  Raider.io use, for grouping seasons. From what is stored alone, no request
+  (`seasonExpansions`):
+  1. seasons 1–26: the shipped `expansionId` in `legacy-pvp-seasons.ts` (as the client's item
+     data has it for each season's sets);
+  2. else Raider.io's: the expansion of the Mythic+ season matched to it
+     (`mplus_seasons.rewards.pvpSeasonId`, 32–42 today);
+  3. else its label's expansion name, as another season with a known expansion carries it:
+     "Battle for Azeroth Season 2" (27) takes Battle for Azeroth Season 1's (7). That places
+     27–31, which no Mythic+ season was matched to, and a new season before its Mythic+ season
+     is. A season's label: the shipped one, else its achievements', else Blizzard's season
+     name ("Player vs. Player (Midnight Season 2)").
+  Null while nothing says; a name two expansions claim is left unmatched. A rollover clears
+  `season_state.expansionId` with the old season's rewards; the next sweep sets the new one.
 - **Cost.** One `pvp-reward/index` request per region an hour. The bracket list comes from
   the sweep's cached read; spec lookups are shared with the archive through
   `SeasonRewardsService`. Charged as `other` (`RunKind.SeasonRewards`), never throttled.
@@ -1239,6 +1256,7 @@ Indexes: `snapshot_identity` (unique), `series` (the time-series read, ~1ms).
   rewardsFetchedAt,                            // set with rewards
   achievements: [ SeasonAchievement ],         // the season's titles and mounts (§5.10.1)
   achievementsSource: 'live',                  // | 'static': before season 27, shipped data
+  expansionId: 11,                             // Blizzard's numbering (1 TBC … 11 Midnight), as mplus_seasons; §4.7.1
   rewardsFailed? }                             // { statusCode, reason, at } on 403/404; never retried
 
 // archive_brackets — what was fetched, whatever it contained
@@ -2158,14 +2176,16 @@ reader opens it, and caches it itself.
   judged**: the posts already stored still serve. `POST /admin/news` (development only) runs
   a read now.
 
-### 5.17 PvP Gladiator sets — `gear`
+### 5.17 PvP Gladiator sets and tabards — `gear`
 
 ```js
-{ id: 149463, type: 'elite-set',   // gladiator-set | elite-set | gladiator-weapons | elite-weapons
+{ id: 149463, type: 'elite-set',   // gladiator-set | elite-set | gladiator-weapons | elite-weapons | gladiator-tabard
   name: "Ensemble: Elite Fierce Gladiator's Satin Armor",
-  classes: [ { id: 5, name: 'Priest' } ],        // Blizzard's playable_classes; [] if it names none (every arsenal)
+  label: 'Fierce',                                 // its season's prefix, from the name; null for season 1's plain "Gladiator's"
+  classes: [ { id: 5, name: 'Priest' } ],        // Blizzard's playable_classes; [] if it names none (every arsenal, tabard)
+  faction: null,                                 // 'ALLIANCE' | 'HORDE' from Blizzard's requirements; null when either can
   seasonIds: [ 23, 24, 25 ],                      // every season it was earned in; [] until any is known
-  description: 'Legion Season 5, 6, & 7 Elite',   // the line Blizzard shows under the name; null if none
+  description: 'Legion Season 5, 6, & 7 Elite',   // the line Blizzard shows under the name, seasons named by expansion; null if none
   useText: "Use: Collect the appearances of the Elite Fierce Gladiator's Satin armor set.", // null if none
   addedAt: Date }
 // Indexes: gear_id (unique id) · gear_season (seasonIds, type; multikey).
@@ -2182,21 +2202,35 @@ Blizzard sells each season's rated gear as items that teach every appearance of 
   season but Legion's, whose weapons were artifacts; Sinful's come in four, one per
   covenant), and since Dragonflight "Arsenal: Elite <Prefix> Gladiator's Weapons"
   (`elite-weapons`). Arsenals name no class.
+- **The season's tabard**: "<Prefix> Gladiator's Tabard" (`gladiator-tabard`), from Wrath's
+  Furious (6). Some seasons have one per faction (Warlords 2–3, Legion, BfA, Midnight), told
+  apart by `faction`. None for seasons 1–5, 9–12, 19 or 20. Legion Season 6's Horde one is
+  named "Dominating" (the title is "Dominant"): its description places it, and its `label` is
+  "Dominating" as its name says.
+
+**Elite sets for the seasons from Cataclysm to Shadowlands are not stored, on purpose.** The
+game client already holds them (Elite armor from Cataclysm, Elite weapons from Wrath season 2, to
+Shadowlands: 225 armor and 20 weapon sets,
+seen on wago.tools 2026-12-10), but Blizzard's search does not list them and its item data
+answers 404 for every one: they are not released yet (expected with the next patch). Once
+Blizzard serves them, the daily run lists and stores them like any other set, with no change
+here.
 
 The honor sets ("Combatant's", "Aspirant's", "Warmonger's") are left out (`gladiatorSet`).
 `GearService` (`src/gear/`), once a day (`GEAR_INTERVAL_MS`, first run after the first sweep
 and enrichment; `GEAR_ENABLED`, off by default, on in production):
 
-- **Lists every ensemble and every arsenal** with Blizzard's item search (`name.en_US=Ensemble:`,
-  then `Arsenal:`; `GEAR_SEARCHES`). A search serves **at most 1,000 results however it is
+- **Lists every ensemble, arsenal and tabard** with Blizzard's item search
+  (`name.en_US=Ensemble:`, then `Arsenal:`, then `Tabard`; `GEAR_SEARCHES`). A search serves **at most 1,000 results however it is
   paged** (`_page=11` of 100 comes back empty), so `ItemApi.searchByName` reads it in id order
   1,000 at a time, each window an `id=[from,]` range after the last id read, until one comes
-  back short: 3 requests for the 2,044 ensembles of 2026-12-08, 1 for the 201 arsenal hits.
-  The Gladiator ones (693 armor, 56 weapons) are kept by name.
+  back short: 3 requests for the 2,044 ensembles of 2026-12-08, 1 for the 201 arsenal hits, 1
+  for the 331 tabards. The Gladiator ones (693 armor, 56 weapons, 44 tabards) are kept by name.
 - **Reads each set `gear` does not hold** (`data/wow/item/{id}`, one request, once): its
   classes (`preview_item.requirements.playable_classes`, kept as an array), description
-  (`preview_item.name_description`) and Use text (`preview_item.spells[].description`). A set
-  Blizzard lists but does not serve (404) is retried the next run.
+  (`preview_item.name_description`), Use text (`preview_item.spells[].description`) and faction
+  (`preview_item.requirements.faction`). A set Blizzard lists but does not serve (404) is
+  retried the next run. A set stored before `faction` was kept is read once more for it.
 - **Gives it its seasons** (`placeGladiatorSets`, `gladiatorSetSeasons`), matched against the
   achievements stored for each season on `archive_seasons` (finished, shipped or live) and
   `season_state` (running; §5.10.1), from:
@@ -2211,28 +2245,44 @@ and enrichment; `GEAR_ENABLED`, off by default, on in production):
     & 7 Elite" → the labels "Legion Season 5", "… 6", "… 7", each the season whose
     achievements carry it (`seasonLabelOf`). Legion's sets served two or three seasons each,
     Cosmic's two ("Shadowlands Season 3 & 4"), Verdant's Elite weapons two (36–37). A bare
-    "Season 13" is Blizzard's **overall season number**: seasons 1–13 carry no label in their
+    "Season 13" is Blizzard's **overall season number**: seasons 1–15 carry no label in their
     achievements' names, so it is the stored season of that number when no label matches.
+    A season shipped in `legacy-pvp-seasons.ts` also matches its **name by expansion**
+    (`label` there: "Mists of Pandaria Season 3" for 14, "Warlords of Draenor Season 1" for
+    16), the form the client's newer descriptions use;
     That places the sets whose prefix is no title (Dreadful "Season 12", Hateful and Savage
     "Season 5", Bloodthirsty "Season 9");
   - and, for a set none of that places, **its prefix's other sets**: the seasons the sets of
     the same prefix get from their descriptions ("Arsenal: Hateful Gladiator's Weapons" names
     no season; Hateful's armor says "Season 5").
+  - **One specific case**, `WORN_AGAIN`: Dragonflight Season 4 (Draconic, 37) brought no sets
+    and wore Season 3's Verdant ones again, so every Verdant set is also 37's. Blizzard's
+    Verdant armor says only "Dragonflight Season 3". Not its tabard: Draconic has its own.
   A prefix or label two seasons share is left unmatched rather than guessed.
-- **Works the seasons out again for every stored set on every run**, from what is stored alone
-  (no request), so a season whose achievements arrive later is added to its sets then.
+- **Names seasons by expansion in the description** (`properDescription`): one naming a
+  season with a shipped name is stored with it, "Season 14" → "Mists of Pandaria Season 3",
+  "Season 14 Elite" → "… Elite", "Warlords Season 1" → "Warlords of Draenor Season 1". Legion's
+  and later are kept as Blizzard writes them. A season not stored yet keeps the bare form
+  until it is.
+- **Labels it with its prefix** (`label`, `gladiatorLabel`): "Notorious" for Battle for Azeroth
+  Season 3's sets.
+- **Works seasons, description and label out again for every stored set on every run**, from
+  what is stored alone (no request), so a season whose achievements arrive later is added to
+  its sets then, and a set stored before either field existed gets them.
 
-What Blizzard lists (2026-12-08), 749 sets:
+What Blizzard lists (2026-12-08; tabards 2026-12-10), 793 items:
 - **Armor (693):** one Gladiator set per armor class from season 1 (9–11 a season; season 5
   also Hateful and Savage, 9 Bloodthirsty, 12 Dreadful, as Blizzard describes them), two per
   armor class from Mists season 13 to Warlords (22), Legion's Gladiator and Elite sets per
   armor type, each item twice (Vindictive 19–20, Cruel 21–22, Fierce 23–25: 24 each), BfA's
   and Shadowlands' Gladiator sets (Dread 26 … Unchained 31: 4–8; Cosmic 32–33: 12), then 13
   Gladiator and 13 Elite a season from Dragonflight Season 1 (Crimson 34 … Venomous 42).
-  **Season 37** (Draconic, Dragonflight Season 4) has no ensemble at all.
+  **Season 37** (Draconic, Dragonflight Season 4) has no ensemble of its own: it gets
+  Verdant's (`WORN_AGAIN`).
 - **Weapons (56):** one or two Gladiator arsenals a season, 1–18 and 26–42 (seasons 1 and 2
-  share theirs, by the Use text), none in Legion (19–25) or season 37; Elite arsenals from 34,
-  Verdant's covering 36–37.
+  share theirs, by the Use text), none in Legion (19–25), season 37 by Verdant's
+  (`WORN_AGAIN`); Elite arsenals from 34, Verdant's covering 36–37.
+- **Tabards (44):** seasons 6–8, 13–18 and 21–42, each placed in its own season.
 - **Unplaced (2):** "Ensemble: Gladiator's Ragged Armor" and "… Battered Armor" match the name
   but name no season (no description, no classes, no set in their Use text): stored with
   `seasonIds: []`.

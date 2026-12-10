@@ -8,20 +8,26 @@ import type { Env } from '../config/env.schema.js';
 import {
   GEAR_SEARCHES,
   gearType,
+  gladiatorLabel,
   gladiatorSet,
   placeGladiatorSets,
+  properDescription,
   seasonLookup,
 } from './gladiator-sets.js';
-import type { GearDocument } from './gear.entity.js';
-import { GearRepository } from './gear.repository.js';
+import type { Item } from '../blizzard/schemas/item.schema.js';
+import type { GearDocument, GearFaction } from './gear.entity.js';
+import { GearRepository, type SetChange } from './gear.repository.js';
 
 /** What a run found and did. */
 export interface GearRefreshResult {
-  /** Gladiator and Elite sets (armor and weapons) Blizzard lists. */
+  /** Gladiator and Elite sets (armor and weapons) and Gladiator tabards Blizzard lists. */
   listed: number;
   /** Of those, read and stored for the first time. */
   added: number;
-  /** Stored sets whose seasons changed this run (a season's achievements stored since). */
+  /**
+   * Stored sets whose seasons, description or label changed this run (a
+   * season's achievements stored since, or a set stored before either was).
+   */
   updated: number;
   /**
    * Sets with no season: none of their seasons' achievements are stored yet,
@@ -35,14 +41,17 @@ export interface GearRefreshResult {
 /**
  * Keeps `gear` in step with Blizzard's PvP Gladiator and Elite sets.
  *
- * Each run walks the item search for every ensemble and every arsenal
- * (`ItemApi.searchByName`, about four requests), keeps the Gladiator and Elite
- * sets (armor and weapons), and reads each
+ * Each run walks the item search for every ensemble, every arsenal and every
+ * tabard (`ItemApi.searchByName`, about five requests), keeps the Gladiator
+ * and Elite sets (armor and weapons) and the Gladiator tabards, and reads each
  * one `gear` does not hold (one request: its classes and Blizzard's
- * description and Use text). A set's seasons come from its prefix, its
- * description and the sets its Use text names,
+ * description, Use text and faction; a set stored before `faction` was
+ * kept is read once more for it). A set's seasons come from its
+ * prefix, its description and the sets its Use text names,
  * matched against the seasons whose achievements are stored
- * (`gladiatorSetSeasons`). They are worked
+ * (`gladiatorSetSeasons`); its label is its prefix, and a description that
+ * names only an overall season number is stored under the season's name by
+ * expansion (`properDescription`). All three are worked
  * out again for every stored set on every run, from what is stored alone (no
  * request), so a season whose achievements arrive later is added then.
  * Static data, so the first configured region serves all.
@@ -108,11 +117,13 @@ export class GearService {
         id: item.id,
         type: hit.type,
         name: item.name,
+        label: gladiatorLabel(item.name),
         classes: (item.preview_item?.requirements?.playable_classes?.links ?? []).map(
           ({ id, name }) => ({ id, name }),
         ),
+        faction: factionOf(item),
         seasonIds: [], // placed below, with every stored set
-        description,
+        description: properDescription(description, lookup),
         useText,
         addedAt: now,
       });
@@ -124,12 +135,26 @@ export class GearService {
     for (const set of added) set.seasonIds = seasonsOf.get(set.id) ?? [];
     await this.repository.insert(added);
 
-    const changed = new Map<number, number[]>();
-    for (const set of stored) {
-      const seasonIds = seasonsOf.get(set.id) ?? [];
-      if (seasonIds.join() !== (set.seasonIds ?? []).join()) changed.set(set.id, seasonIds);
+    // A set stored before `faction` was kept is read once more for it.
+    const factions = new Map<number, GearFaction | null>();
+    for (const set of stored.filter((entry) => entry.faction === undefined)) {
+      const item = await this.items.getItem(this.region, set.id);
+      if (item) factions.set(set.id, factionOf(item));
     }
-    const updated = await this.repository.setSeasons(changed);
+
+    const changed = new Map<number, SetChange>();
+    for (const set of stored) {
+      const change: SetChange = {};
+      if (factions.has(set.id)) change.faction = factions.get(set.id) ?? null;
+      const seasonIds = seasonsOf.get(set.id) ?? [];
+      if (seasonIds.join() !== (set.seasonIds ?? []).join()) change.seasonIds = seasonIds;
+      const description = properDescription(set.description, lookup);
+      if (description !== set.description) change.description = description;
+      const label = gladiatorLabel(set.name);
+      if (label !== set.label) change.label = label;
+      if (Object.keys(change).length > 0) changed.set(set.id, change);
+    }
+    const updated = await this.repository.update(changed);
 
     const result = {
       listed: listed.length,
@@ -139,11 +164,17 @@ export class GearService {
       missing,
     };
     this.logger.log(
-      `Gladiator sets: ${result.listed} listed, ${result.added} new, ${result.updated} with seasons ` +
-        `updated, ${result.unplaced} waiting for their seasons' achievements` +
+      `Gladiator sets: ${result.listed} listed, ${result.added} new, ${result.updated} updated, ` +
+        `${result.unplaced} waiting for their seasons' achievements` +
         (missing > 0 ? `, ${missing} not served (retried next run)` : ''),
     );
 
     return result;
   }
+}
+
+/** The faction an item is for ("Alliance Only"); null when either can use it. */
+function factionOf(item: Item): GearFaction | null {
+  const faction = item.preview_item?.requirements?.faction?.value.type;
+  return faction === 'ALLIANCE' || faction === 'HORDE' ? faction : null;
 }

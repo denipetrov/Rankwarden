@@ -3,17 +3,20 @@ import { describe, expect, it } from 'vitest';
 import {
   descriptionLabels,
   gearType,
+  gladiatorLabel,
   gladiatorPrefix,
   gladiatorSet,
   gladiatorSetSeasons,
   placeGladiatorSets,
+  properDescription,
   seasonLookup,
   useTextPrefixes,
 } from './gladiator-sets.js';
 
 /**
- * Seasons 1, 12 and 13 (no label in their achievements' names), Legion
- * seasons 21-25 and Midnight Season 2, as their stored achievements read.
+ * Seasons 1, 12 and 13 (no label in their achievements' names; 12 and 13
+ * with their shipped names), Legion seasons 21-25 and Midnight Season 2, as
+ * their stored achievements read.
  */
 const SEASONS = [
   { seasonId: 1, titles: ['Gladiator'], names: ['Gladiator'] },
@@ -21,11 +24,13 @@ const SEASONS = [
     seasonId: 12,
     titles: ['Malevolent Gladiator'],
     names: ['Malevolent Gladiator', 'Duelist'],
+    label: 'Mists of Pandaria Season 1',
   },
   {
     seasonId: 13,
     titles: ['Tyrannical Gladiator'],
     names: ['Tyrannical Gladiator', 'Duelist'],
+    label: 'Mists of Pandaria Season 2',
   },
   ...[
     [21, 'Cruel', 3],
@@ -311,6 +316,127 @@ describe('Gladiator sets', () => {
         lookup,
       ),
     ).toEqual([]);
+  });
+
+  it('names the seasons before Warlords by expansion, and places sets by those names', () => {
+    const lookup = seasonLookup(SEASONS);
+
+    expect(properDescription('Season 13', lookup)).toBe('Mists of Pandaria Season 2');
+    expect(properDescription('Season 12 Elite', lookup)).toBe('Mists of Pandaria Season 1 Elite');
+    expect(properDescription('Season 12 & 13', lookup)).toBe('Mists of Pandaria Season 1 & 2');
+    // Season 1 has no shipped name here, season 9 is not stored: kept as Blizzard wrote them.
+    expect(properDescription('Season 1', lookup)).toBe('Season 1');
+    expect(properDescription('Season 9', lookup)).toBe('Season 9');
+    expect(properDescription('Legion Season 3 & 4', lookup)).toBe('Legion Season 3 & 4');
+    expect(properDescription(null, lookup)).toBeNull();
+
+    expect(
+      gladiatorSetSeasons(
+        {
+          name: "Ensemble: Elite Tyrannical Gladiator's Plate Armor",
+          description: 'Mists of Pandaria Season 2',
+        },
+        lookup,
+      ),
+    ).toEqual([13]);
+    // What its achievements call a season, and its shipped name, both place a set.
+    const warlords = seasonLookup([
+      {
+        seasonId: 16,
+        titles: ['Primal Gladiator'],
+        names: ['Primal Gladiator: Warlords Season 1'],
+        label: 'Warlords of Draenor Season 1',
+      },
+    ]);
+    expect(warlords.byLabel.get('Warlords Season 1')).toBe(16);
+    expect(warlords.byLabel.get('Warlords of Draenor Season 1')).toBe(16);
+    // Blizzard's short "Warlords" is stored under the shipped name too.
+    expect(properDescription('Warlords Season 1', warlords)).toBe('Warlords of Draenor Season 1');
+    expect(properDescription('Warlords Season 1 Elite', warlords)).toBe(
+      'Warlords of Draenor Season 1 Elite',
+    );
+    expect(properDescription('Warlords of Draenor Season 1', warlords)).toBe(
+      'Warlords of Draenor Season 1',
+    );
+  });
+
+  it('gives Dragonflight Season 4 the Verdant sets it wore again', () => {
+    const lookup = seasonLookup([
+      {
+        seasonId: 36,
+        titles: ['Verdant Gladiator'],
+        names: ['Verdant Gladiator: Dragonflight Season 3'],
+      },
+      {
+        seasonId: 37,
+        titles: ['Draconic Gladiator'],
+        names: ['Draconic Gladiator: Dragonflight Season 4'],
+      },
+    ]);
+
+    for (const name of [
+      "Ensemble: Verdant Gladiator's Plate Armor",
+      "Ensemble: Elite Verdant Gladiator's Plate Armor",
+      "Arsenal: Verdant Gladiator's Weapons",
+    ]) {
+      expect(gladiatorSetSeasons({ name, description: 'Dragonflight Season 3' }, lookup)).toEqual([
+        36, 37,
+      ]);
+    }
+    expect(
+      gladiatorSetSeasons(
+        {
+          name: "Arsenal: Elite Verdant Gladiator's Weapons",
+          description: 'Dragonflight Season 3 & 4 Elite',
+        },
+        lookup,
+      ),
+    ).toEqual([36, 37]);
+  });
+
+  it("knows a season's Gladiator tabard, and gives it its own season only", () => {
+    expect(gladiatorSet("Galactic Gladiator's Tabard")).toEqual({
+      kind: 'tabard',
+      elite: false,
+      prefix: 'Galactic',
+    });
+    expect(gearType(gladiatorSet("Galactic Gladiator's Tabard")!)).toBe('gladiator-tabard');
+    expect(gladiatorSet("Galactic Combatant's Tabard")).toBeNull();
+    expect(gladiatorSet('Tabard of the Argent Crusade')).toBeNull();
+
+    const lookup = seasonLookup([
+      {
+        seasonId: 36,
+        titles: ['Verdant Gladiator'],
+        names: ['Verdant Gladiator: Dragonflight Season 3'],
+      },
+      {
+        seasonId: 37,
+        titles: ['Draconic Gladiator'],
+        names: ['Draconic Gladiator: Dragonflight Season 4'],
+      },
+    ]);
+    // Draconic wore Verdant's sets, but had a tabard of its own.
+    expect(
+      gladiatorSetSeasons(
+        { name: "Verdant Gladiator's Tabard", description: 'Dragonflight Season 3' },
+        lookup,
+      ),
+    ).toEqual([36]);
+    expect(
+      gladiatorSetSeasons(
+        { name: "Draconic Gladiator's Tabard", description: 'Dragonflight Season 4' },
+        lookup,
+      ),
+    ).toEqual([37]);
+  });
+
+  it("labels a set with its season's prefix", () => {
+    expect(gladiatorLabel("Ensemble: Elite Notorious Gladiator's Plate Armor")).toBe('Notorious');
+    expect(gladiatorLabel("Arsenal: Sinful Gladiator's Revendreth Weapons")).toBe('Sinful');
+    expect(gladiatorLabel("Venomous Gladiator's Tabard")).toBe('Venomous');
+    expect(gladiatorLabel("Ensemble: Gladiator's Plate Armor")).toBeNull();
+    expect(gladiatorLabel("Ensemble: Cruel Combatant's Satin Armor")).toBeNull();
   });
 
   it('leaves out a prefix or label two seasons claim rather than guess', () => {

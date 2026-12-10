@@ -62,6 +62,13 @@ export interface ArchiveSeasonDocument {
    */
   achievements?: SeasonAchievement[];
   /**
+   * The expansion the season belongs to, in Blizzard's numbering (1 The
+   * Burning Crusade … 11 Midnight), the same as `mplus_seasons.expansionId`:
+   * for grouping seasons. Set after every sweep (`SeasonExpansionsService`);
+   * absent until then, null while nothing stored says it.
+   */
+  expansionId?: number | null;
+  /**
    * Where `achievements` came from: `live`, read from Blizzard with `rewards`;
    * or `static`, for a season Blizzard does not cover (before 27), written from
    * the data shipped with the service (`legacy-pvp-seasons.ts`).
