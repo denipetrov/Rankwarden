@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { ArchiveModule } from '../archive/archive.module.js';
 import { GearModule } from '../gear/gear.module.js';
+import { RaidRewardsModule } from '../raid-rewards/raid-rewards.module.js';
 import { LeaderboardModule } from '../leaderboard/leaderboard.module.js';
 import { MplusModule } from '../mplus/mplus.module.js';
 import { MplusArchiveModule } from '../mplus-archive/mplus-archive.module.js';
@@ -26,6 +27,7 @@ import { AdminController } from './admin.controller.js';
     MplusArchiveModule,
     NewsModule,
     GearModule,
+    RaidRewardsModule,
   ],
   controllers: [AdminController],
 })

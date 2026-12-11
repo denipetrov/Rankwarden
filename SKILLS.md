@@ -273,6 +273,9 @@ src/
                                 match, GearService, GearScheduler (daily)
   mounts/                       PvP Vicious mounts and their seasons, in `mounts` (§5.10.2):
                                 the shipped seasons, assignViciousMounts, ViciousMountsService
+  raid-rewards/                 each raid's titles, achievement rewards, feats and boss mounts,
+                                in `raids.rewards` (§5.18): name matching to Blizzard's
+                                Adventure Guide, RaidRewardsService, RaidRewardsScheduler (daily)
   sync/                         POST /characters/sync, POST /mplus/characters/sync
   hidden/                       POST /hidden, and HiddenRegistry: the hidden list every
                                 character and guild write consults
@@ -2308,6 +2311,65 @@ What Blizzard lists (2026-12-08; tabards 2026-12-10), 793 items:
 
 ---
 
+### 5.18 Raid rewards — `raids.rewards`
+
+```js
+{ ..., // a raids document (§5.11)
+  rewards: {
+    status: 'ok',                        // | 'missing': no raid of Blizzard's Adventure Guide matched
+    journalInstanceIds: [ 1320 ],        // Blizzard's raids it is; several for a tier Raider.io lists as one
+    achievements: [ {                    // SeasonAchievement, as a season's (§5.10.1)
+      achievementId: 63476, name: "Mythic: Ula'tek", reward: "Title: Venom's End",
+      title: "Venom's End", mount: null, item: null } ],
+    feats: [ { achievementId: 63651, name: "Cutting Edge: Ula'tek",
+               kind: 'cutting-edge', encounterName: "Ula'tek" } ],   // | 'ahead-of-the-curve'
+    mounts: [ { encounterId: 197170,     // raids.encounters[].id; null if no boss matched
+                encounterName: "Ula'tek", // as Blizzard names it
+                item: { id: 275658, name: 'Primeval Skyfriend' },
+                mount: { id: 3030, name: 'Primeval Skyfriend', creatureDisplayId: …, image: '…' } } ],
+    fetchedAt: Date,
+    finalised: false } }                 // true once read after the raid ended: not read again
+// A raid's titles: db.raids.findOne({ slug: 'the-venomous-abyss' }, { rewards: 1 })
+```
+
+What each raid awards, from Blizzard alone (`RaidRewardsService`, `src/raid-rewards/`). Raider.io's
+raids carry none of Blizzard's ids, so each is matched by **name**, nothing about a raid written
+down here (`raid-rewards.ts`):
+
+- **The raid**: Blizzard's Adventure Guide (`journal-expansion/index` → each expansion's `raids`)
+  holds every raid. Raider.io's name matches Blizzard's when it is the same, or the same after a
+  prefix of its own: "Fated Castle Nathria" is Castle Nathria, so a **re-release (Fated,
+  Awakened) takes its original's rewards** — Blizzard has no raid of its own for it. A raid no
+  name matches is a tier Raider.io lists as one ("MN Tier 1 (VS / DR / MQD)"): it is every
+  Blizzard raid whose bosses are all among its own (The Voidspire, The Dreamrift, March on
+  Quel'Danas). A boss name also matches Blizzard's with the epithet Blizzard adds after a comma
+  ("Dimensius" is "Dimensius, the All-Devouring").
+- **Achievements**: the raid's are in its expansion's raid category ("Dungeons & Raids ›
+  Midnight Raid"), found from one achievement named as the raid or ending in a boss's name.
+  Every achievement there is read and kept when its **name or description names the raid**
+  ("Defeat Ula'tek in the Venomous Abyss on Mythic difficulty") and it **awards something**:
+  the end boss's Mythic title ("Mythic: Ula'tek" → *Venom's End*; every raid from Legion on has
+  one), and pets, toys, decor and other titles ("Garbage In, Garbage Out" → *Junkmaestro*).
+- **Feats**: "Ahead of the Curve: <boss>" and "Cutting Edge: <boss>" from the achievement index,
+  for the raid's bosses by Blizzard's exact name ("The Eye of the Jailer" is not "The Jailer").
+  They award nothing but the feat.
+- **Mounts**: each boss's loot (`journal-encounter/{id}`) that is a mount's item — every item
+  of Blizzard's mount item class, `ItemApi.searchMounts` (item class 15, subclass 5: about
+  1,700 items, two requests) — read for its Use spell, which **Blizzard names as the mount**
+  ("Living Infernal Core" teaches "Felblaze Infernal", "Keys to the Big G" "The Big G"); else
+  the mount the item is named as. The mount's model and image as a season's
+  (`SeasonAchievementsService.mountLook`).
+
+Not in Blizzard's API, so not stored: the Hall of Fame titles ("Famed Slayer of …"). The raids
+from Legion on (the catalogue's) have no Glory meta-achievement mounts.
+
+Once a day (`RAID_REWARDS_INTERVAL_MS`, first run after the first sweep and enrichment;
+`RAID_REWARDS_ENABLED`, off by default, on in production). A raid is read until it has
+ended in every region (`finalised`), and one no Blizzard raid matched is tried again each run:
+the first run read all 31 raids of 2026-12-11 in about a thousand requests (35 achievement
+rewards, 56 feats, 23 mount drops, every mount linked), later runs only the running ones.
+`POST /admin/raid-rewards` runs it now.
+
 ## 6. Blizzard API surface
 
 All calls go through `BlizzardHttpService`: one shared got instance, bearer auth injected
@@ -2502,7 +2564,7 @@ because both read the database. Liveness (`GET /health`) carries `mplusSeasons` 
 
 `sweep`, `enrich`, `snapshot`, `archive`, `archive-rewards`, `mplus`, `mplus-season`,
 `mplus-season-transition`, `mplus-archive`, `mplus-catalogue`, `raid-catalogue`,
-`raid-rankings`, `news`, `season-refresh`, `season-transition`. Each drives
+`raid-rankings`, `raid-rewards`, `gear`, `news`, `season-refresh`, `season-transition`. Each drives
 exactly **one** cycle and returns that cycle's own result object. Every route **404s when
 `NODE_ENV=production`**.
 
@@ -2673,6 +2735,10 @@ Every variable is validated by zod at boot; anything missing or malformed fails 
 | `BLIZZARD_PATH_CREATURE_DISPLAY_MEDIA`    | `data/wow/media/creature-display/{creatureDisplayId}`               | Static; the model's rendered image                                                     |
 | `BLIZZARD_PATH_ITEM_SEARCH`               | `data/wow/search/item`                                              | Static; the ensembles and arsenals, by id range (§5.17)                                |
 | `BLIZZARD_PATH_ITEM`                      | `data/wow/item/{itemId}`                                            | Static; a Gladiator set's classes, description and Use text                            |
+| `BLIZZARD_PATH_JOURNAL_EXPANSION_INDEX`   | `data/wow/journal-expansion/index`                                  | Static; the Adventure Guide's expansions                                              |
+| `BLIZZARD_PATH_JOURNAL_EXPANSION`         | `data/wow/journal-expansion/{expansionId}`                          | Static; an expansion's raids                                                          |
+| `BLIZZARD_PATH_JOURNAL_INSTANCE`          | `data/wow/journal-instance/{instanceId}`                            | Static; a raid's bosses                                                               |
+| `BLIZZARD_PATH_JOURNAL_ENCOUNTER`         | `data/wow/journal-encounter/{encounterId}`                          | Static; a boss's loot, for its mounts                                                 |
 | `BLIZZARD_PATH_PLAYABLE_SPECIALIZATION`   | `data/wow/playable-specialization/{specId}`                         |                                                                                        |
 | `BLIZZARD_PATH_CHARACTER_PROFILE`         | `profile/wow/character/{realmSlug}/{characterName}`                 |                                                                                        |
 | `BLIZZARD_PATH_CHARACTER_SPECIALIZATIONS` | `profile/wow/character/{realmSlug}/{characterName}/specializations` |                                                                                        |
@@ -2768,6 +2834,8 @@ Every variable is validated by zod at boot; anything missing or malformed fails 
 | `NEWS_REQUEST_TIMEOUT_MS`                 | `15000`                                                             | Per page                                                                               |
 | `GEAR_ENABLED`                            | `false`                                                             | Keep the PvP Gladiator sets in `gear` (§5.17); production sets `true`                  |
 | `GEAR_INTERVAL_MS`                        | `86400000`                                                          | How often the item search is walked: about 3 requests, plus 1 per new set             |
+| `RAID_REWARDS_ENABLED`                    | `false`                                                             | Keep each raid's rewards in `raids.rewards` (§5.18); production sets `true`            |
+| `RAID_REWARDS_INTERVAL_MS`                | `86400000`                                                          | How often the running raids are read again; the first run reads all (~1,000 requests) |
 | `MPLUS_SEASON_REFRESH_ENABLED`            | `true`                                                              | Catalogue at boot + hourly season check; idle without M+                               |
 | `MPLUS_SEASON_CHECK_INTERVAL_MS`          | `3600000`                                                           | No request unless the catalogue is due                                                 |
 | `MPLUS_TRANSITION_ENABLED`                | `true`                                                              | Retire superseded M+ seasons (§4.6.2)                                                  |

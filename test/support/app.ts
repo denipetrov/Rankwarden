@@ -103,6 +103,8 @@ const BASE_ENV: Record<string, string> = {
   NEWS_FORUM_URL: 'http://127.0.0.1:9/unused',
   // Off whatever .env says: a test that wants the Gladiator sets calls GearService itself.
   GEAR_ENABLED: 'false',
+  // Likewise: a test that wants the raid rewards calls RaidRewardsService itself.
+  RAID_REWARDS_ENABLED: 'false',
   NEWS_INTERVAL_MS: '3600000',
   NEWS_REQUEST_DELAY_MS: '0',
   NEWS_WAIT_FOR_IDLE_MS: '0',

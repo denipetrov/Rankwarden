@@ -18,6 +18,8 @@ export const achievementIndexSchema = z.object({
 export const achievementSchema = z.object({
   id: z.number().int(),
   name: z.string(),
+  /** What it asks, e.g. "Defeat Ula'tek in the Venomous Abyss on Mythic difficulty." */
+  description: z.string().nullish(),
   category: namedRef.optional(),
   reward_description: z.string().nullish(),
   reward_item: namedRef.nullish(),

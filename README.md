@@ -20,6 +20,7 @@ database directly, and can push corrections back through two sync endpoints.
 | Season titles and mounts | Blizzard | Every PvP and Mythic+ season's achievements that award a title or mount, read from Blizzard's achievement data; PvP seasons 1–26, which Blizzard does not cover, ship with the service | With the title cutoffs |
 | PvP Gladiator sets | Blizzard | Every season's rated armor ("Ensemble: Cruel Gladiator's Satin Armor", `gladiator-set`) and its Elite look (`elite-set`), its weapons ("Arsenal: Crimson Gladiator's Weapons", `gladiator-weapons`, `elite-weapons`) and its tabard ("Galactic Gladiator's Tabard", `gladiator-tabard`), with classes, faction, a `label` (the season's prefix, "Notorious") and every season each was earned in, in `gear`: read from the set's prefix, Blizzard's description ("Legion Season 5, 6, & 7 Elite"; the older seasons named by expansion, "Mists of Pandaria Season 2") and its Use text ("… the Gladiator's and Merciless Gladiator's weapons sets") | Once a day |
 | Vicious mounts | Blizzard | Each PvP season's Alliance and Horde Vicious mount, with model, image and item id (for Wowhead), in `mounts`. Finished seasons (26–41) ship with the service; a pair Blizzard adds later is placed by its id, next to the last season's | After every sweep |
+| Raid rewards | Blizzard | What each raid awards, in `raids.rewards`: its titles and other achievement rewards ("Mythic: Ula'tek" → *Venom's End*), its Ahead of the Curve and Cutting Edge achievements, and the mounts its bosses drop, with model and image. Each raid is found in Blizzard's Adventure Guide by name; a re-release takes its original's rewards | Once a day, until the raid ends |
 | Mythic+        | Raider.io | The top ~20,000 runs per region (us, eu, kr, tw, cn), the characters in them, dungeons, affixes        | Every 6 hours         |
 | Mythic+ extras | Raider.io | Season catalogue, title cutoffs (Keystone Master and up, top 0.1% and 1%), spec usage per dungeon      | With each pass        |
 | Mythic+ history | Raider.io | The top 2,000 runs per region of every finished season since Legion                                  | Once per season       |
@@ -231,6 +232,7 @@ src/
   mplus-archive/,
   mplus-representation/    Mythic+ runs, seasons, history and spec usage
   raid/                    raid catalogue, rankings and guilds
+  raid-rewards/            each raid's titles, feats and boss mounts, from Blizzard
   sync/, health/, admin/   HTTP endpoints
 test/                      integration tests and the fake upstreams
 scripts/                   database report and live verification tools

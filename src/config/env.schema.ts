@@ -293,6 +293,16 @@ export const envSchema = z.object({
   /** Item search: `name.en_US`, `orderby`, `_pageSize` and an `id=[from,]` range as query. */
   BLIZZARD_PATH_ITEM_SEARCH: pathTemplate('data/wow/search/item'),
   BLIZZARD_PATH_ITEM: pathTemplate('data/wow/item/{itemId}', ['itemId']),
+  BLIZZARD_PATH_JOURNAL_EXPANSION_INDEX: pathTemplate('data/wow/journal-expansion/index'),
+  BLIZZARD_PATH_JOURNAL_EXPANSION: pathTemplate('data/wow/journal-expansion/{expansionId}', [
+    'expansionId',
+  ]),
+  BLIZZARD_PATH_JOURNAL_INSTANCE: pathTemplate('data/wow/journal-instance/{instanceId}', [
+    'instanceId',
+  ]),
+  BLIZZARD_PATH_JOURNAL_ENCOUNTER: pathTemplate('data/wow/journal-encounter/{encounterId}', [
+    'encounterId',
+  ]),
   BLIZZARD_PATH_CHARACTER_PROFILE: pathTemplate(
     'profile/wow/character/{realmSlug}/{characterName}',
     ['realmSlug', 'characterName'],
@@ -726,6 +736,22 @@ export const envSchema = z.object({
    * first sweep and enrichment pass are done.
    */
   GEAR_INTERVAL_MS: z.coerce.number().int().positive().default(86_400_000),
+
+  /**
+   * Keeps `raids.rewards`: each raid's titles and other achievement rewards,
+   * its Ahead of the Curve and Cutting Edge achievements and its boss mounts,
+   * from Blizzard. Reads the raids the catalogue stores, so it does nothing
+   * without them. Off by default, so a deployment opts in.
+   */
+  RAID_REWARDS_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /**
+   * How often the raids still running are read again. The first run reads every
+   * raid (about a thousand requests, once); a raid read after it ended is kept.
+   */
+  RAID_REWARDS_INTERVAL_MS: z.coerce.number().int().positive().default(86_400_000),
 
   /**
    * Keeps each raid's boards — the top hundred guilds at each difficulty — and

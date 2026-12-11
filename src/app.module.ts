@@ -15,6 +15,7 @@ import { MplusSeasonModule } from './mplus-season/mplus-season.module.js';
 import { RaidModule } from './raid/raid.module.js';
 import { NewsModule } from './news/news.module.js';
 import { GearModule } from './gear/gear.module.js';
+import { RaidRewardsModule } from './raid-rewards/raid-rewards.module.js';
 import { MplusModule } from './mplus/mplus.module.js';
 import { MplusArchiveModule } from './mplus-archive/mplus-archive.module.js';
 import { RepresentationModule } from './representation/representation.module.js';
@@ -42,6 +43,7 @@ import { AdminModule } from './admin/admin.module.js';
     RaidModule,
     NewsModule,
     GearModule,
+    RaidRewardsModule,
     SyncModule,
     HealthModule,
     AdminModule,

@@ -16,6 +16,10 @@ import {
 /** Results Blizzard serves for one search, at most, however it is paged. */
 export const ITEM_SEARCH_LIMIT = 1_000;
 
+/** Blizzard's item class and subclass of a mount's item: Miscellaneous (15), Mount (5). */
+const MISCELLANEOUS_ITEM_CLASS = 15;
+const MOUNT_ITEM_SUBCLASS = 5;
+
 /** Items from Blizzard's static game data. All static namespace. */
 @Injectable()
 export class ItemApi {
@@ -39,9 +43,29 @@ export class ItemApi {
    * starting after the last id of the one before, until one comes back short.
    * `beforeRequest` runs before each request.
    */
-  async searchByName(
+  searchByName(
     region: Region,
     name: string,
+    beforeRequest: () => Promise<void> = async () => {},
+  ): Promise<ItemSearchHit[]> {
+    return this.search(region, { 'name.en_US': name }, beforeRequest);
+  }
+
+  /**
+   * Every item that teaches a mount: Blizzard's item class 15 (Miscellaneous),
+   * subclass 5 (Mount), the classification its item API serves on every item.
+   * About 1,700 items, two requests.
+   */
+  searchMounts(region: Region): Promise<ItemSearchHit[]> {
+    return this.search(region, {
+      'item_class.id': MISCELLANEOUS_ITEM_CLASS,
+      'item_subclass.id': MOUNT_ITEM_SUBCLASS,
+    });
+  }
+
+  private async search(
+    region: Region,
+    filter: Record<string, string | number>,
     beforeRequest: () => Promise<void> = async () => {},
   ): Promise<ItemSearchHit[]> {
     const hits: ItemSearchHit[] = [];
@@ -53,7 +77,7 @@ export class ItemApi {
         await this.http.get(region, fillPath(this.searchPath), {
           namespace: 'static',
           searchParams: {
-            'name.en_US': name,
+            ...filter,
             orderby: 'id',
             _pageSize: ITEM_SEARCH_LIMIT,
             id: `[${from},]`,

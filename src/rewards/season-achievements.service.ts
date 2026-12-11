@@ -29,7 +29,7 @@ export class AchievementLookupError extends Error {
   }
 }
 
-type MountLook = Pick<SeasonMount, 'creatureDisplayId' | 'image'>;
+export type MountLook = Pick<SeasonMount, 'creatureDisplayId' | 'image'>;
 
 /** A PvP season's label and the achievements that award something. */
 export interface PvpSeasonAchievements {
@@ -212,11 +212,11 @@ export class SeasonAchievementsService {
     return distinctRewards(described);
   }
 
-  /** A mount's model and its rendered image: two requests, then cached. */
-  private async mountLook(
+  /** A mount's model and its rendered image: two requests, then cached. Shared with the raid rewards. */
+  async mountLook(
     region: Region,
     mountId: number,
-    beforeRequest: () => Promise<void>,
+    beforeRequest: () => Promise<void> = async () => {},
   ): Promise<MountLook> {
     const cached = this.looks.get(mountId);
     if (cached) return cached;

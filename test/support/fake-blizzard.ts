@@ -69,9 +69,11 @@ export class FakeBlizzard {
   /**
    * The items the item search finds (`data/wow/search/item`), by id and English
    * name. Served as Blizzard does: a word match on `name.en_US`, in id order,
-   * from the `id=[from,]` range, at most 1,000 results however paged.
+   * from the `id=[from,]` range, at most 1,000 results however paged. An item
+   * marked `mount` is also found by the mount item class
+   * (`item_class.id=15&item_subclass.id=5`), and only those are.
    */
-  readonly searchableItems: { id: number; name: string }[] = [];
+  readonly searchableItems: { id: number; name: string; mount?: boolean }[] = [];
   private inFlight = 0;
 
   constructor(private readonly world: World) {}
@@ -113,7 +115,7 @@ export class FakeBlizzard {
         options.namespace === 'static' && path === 'data/wow/search/item'
           ? this.searchItems(options.searchParams ?? {})
           : options.namespace === 'static' &&
-              /^data\/wow\/(achievement|mount|media\/creature-display|item\/)/.test(path)
+              /^data\/wow\/(achievement|mount|media\/creature-display|item\/|journal-)/.test(path)
             ? this.routeStatic(path)
             : this.route(region as WorldRegion, path);
 
@@ -147,8 +149,10 @@ export class FakeBlizzard {
       .filter(Boolean);
     const from = Number(/^\[(\d+),\]$/.exec(String(params.id ?? ''))?.[1] ?? 0);
     const size = Math.min(Number(params._pageSize ?? 100), 1_000);
+    const mountsOnly = params['item_class.id'] === 15 && params['item_subclass.id'] === 5;
     const matching = this.searchableItems
       .filter((item) => item.id >= from)
+      .filter((item) => !mountsOnly || item.mount === true)
       .filter((item) => words.every((word) => item.name.toLowerCase().includes(word)))
       .sort((a, b) => a.id - b.id)
       .slice(0, size);
