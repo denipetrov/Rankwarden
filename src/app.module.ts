@@ -6,6 +6,7 @@ import { AppConfigModule } from './config/config.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { SchemaBootstrapModule } from './database/schema/schema.bootstrap.js';
 import { HiddenModule } from './hidden/hidden.module.js';
+import { AccountLinkModule } from './account-link/account-link.module.js';
 import { BlizzardModule } from './blizzard/blizzard.module.js';
 import { SeasonModule } from './season/season.module.js';
 import { LeaderboardModule } from './leaderboard/leaderboard.module.js';
@@ -31,6 +32,7 @@ import { AdminModule } from './admin/admin.module.js';
     DatabaseModule,
     SchemaBootstrapModule,
     HiddenModule,
+    AccountLinkModule,
     BlizzardModule,
     SeasonModule,
     LeaderboardModule,

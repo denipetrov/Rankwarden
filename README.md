@@ -118,7 +118,7 @@ All data lives in one MongoDB database, `rankwarden`, in 30 collections:
 | Raids             | `raids`, `guilds`, `bosses`                                                                    |
 | News              | `forum_posts`                                                                                 |
 | Mounts and gear   | `mounts`, `gear`                                                                              |
-| Internal          | `quota_windows`, `hidden_entries`                                                             |
+| Internal          | `quota_windows`, `hidden_entries`, `account_links`                                            |
 
 A few things to know before reading it:
 
@@ -143,6 +143,10 @@ A few things to know before reading it:
   `hidden` (indexed): `false` unless the player or guild was hidden through `POST /hidden`.
   A hidden player stays hidden in later seasons too. Filter on `{ hidden: false }`. The
   `*_ratings` rows do not carry it: check the character before showing a row.
+- **Group a player's characters with `accountId`.** `characters` and `mplus_characters` carry
+  it (indexed): an opaque id Soulseeker sends through `POST /accounts/characters` after a
+  Battle.net login, or `null`. `find({ accountId, seasonId })` lists one player's characters.
+  Never show it for a hidden character, nor list a hidden character among a player's others.
 - **News is a listing, newest first by `id`.** `forum_posts` holds the latest 500 Blue
   Tracker posts; `url` is relative to `https://us.forums.blizzard.com/en/wow`. Fetch a
   post's text from the forum when it is opened (`/posts/<id>.json`).
@@ -165,6 +169,7 @@ The service listens on port 3000. None of the endpoints are public in production
 | `POST /characters/sync`           | Replace a tracked PvP character's ladders and profile                               |
 | `POST /mplus/characters/sync`     | Merge runs and profile into a tracked Mythic+ character                             |
 | `POST /hidden`                    | Hide or show a player (PvP and Mythic+, by region, realm and name) or a guild (by id) |
+| `POST /accounts/characters`       | Replace the characters linked to one player account (sent by Soulseeker after a login) |
 | `POST /admin/<job>`               | Run one cycle of a job now. Development only: every admin route answers 404 in production |
 
 The sync endpoints never create characters, and answer 409 while the job that owns those

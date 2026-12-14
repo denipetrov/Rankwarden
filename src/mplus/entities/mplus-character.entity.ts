@@ -159,6 +159,13 @@ export interface MplusCharacterDocument {
    * archive (`mplus_archive_characters`) shares this shape and carries none.
    */
   hidden?: boolean;
+  /**
+   * The player account this character belongs to, as Soulseeker last said
+   * (`account_links`); null when linked to none. On `mplus_characters` it is
+   * always present, set on every write from that list by region, realm and
+   * name. Optional for the same reason as `hidden`: the archive carries none.
+   */
+  accountId?: string | null;
   updatedAt: Date;
 }
 

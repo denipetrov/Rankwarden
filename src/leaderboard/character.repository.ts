@@ -4,6 +4,7 @@ import { searchNameOf } from '@denipetrov/spirit-link/search';
 
 import { type Bracket, type Region } from '../blizzard/blizzard.constants.js';
 import { MongoService } from '../database/mongo.service.js';
+import { AccountLinkRegistry } from '../account-link/account-link.registry.js';
 import { HiddenRegistry } from '../hidden/hidden.registry.js';
 import { type CharacterDocument, type CharacterProfile } from './entities/character.entity.js';
 
@@ -73,6 +74,7 @@ export class CharacterRepository {
   constructor(
     private readonly mongo: MongoService,
     private readonly hidden: HiddenRegistry,
+    private readonly accounts: AccountLinkRegistry,
   ) {}
 
   private get collection() {
@@ -122,6 +124,9 @@ export class CharacterRepository {
                     update.realmSlug,
                     update.characterName,
                   ),
+                },
+                accountId: {
+                  $literal: this.accounts.accountOfCharacter(update.region, update.characterId),
                 },
                 updatedAt: { $literal: update.stats.fetchedAt },
                 characterType: { $ifNull: ['$characterType', 'PvP'] },
@@ -417,6 +422,7 @@ export class CharacterRepository {
     // No `characterType`: this never inserts, so the type is whatever the
     // document was created with.
     // No `hidden` either: it follows the name and realm, from the hidden list.
+    // Nor `accountId`: it follows the character id, from the account links.
     document: Omit<
       CharacterDocument,
       | 'characterType'
@@ -425,6 +431,7 @@ export class CharacterRepository {
       | 'profileFetchedAt'
       | 'specsFetchedAt'
       | 'hidden'
+      | 'accountId'
     >,
     profile?: Partial<CharacterProfile>,
   ): Promise<{ matched: boolean }> {
@@ -432,6 +439,7 @@ export class CharacterRepository {
     const update: Record<string, unknown> = {
       ...fields,
       hidden: this.hidden.isCharacterHidden(region, fields.realmSlug, fields.characterName),
+      accountId: this.accounts.accountOfCharacter(region, characterId),
     };
 
     if (profile) {

@@ -113,6 +113,12 @@ export const QUOTA_WINDOWS_COLLECTION = 'quota_windows';
 /** The players and guilds hidden from readers, which every write consults. */
 export const HIDDEN_ENTRIES_COLLECTION = 'hidden_entries';
 
+/**
+ * Which characters belong to which player account, as Soulseeker last said,
+ * which every character write consults for `accountId`.
+ */
+export const ACCOUNT_LINKS_COLLECTION = 'account_links';
+
 // ----------------------------------------------------------------------- News
 
 /** The latest Blizzard posts from the forums' Blue Tracker, at most 500. */
@@ -150,5 +156,6 @@ export const ALL_COLLECTIONS: readonly string[] = [
   GEAR_COLLECTION,
   QUOTA_WINDOWS_COLLECTION,
   HIDDEN_ENTRIES_COLLECTION,
+  ACCOUNT_LINKS_COLLECTION,
   FORUM_POSTS_COLLECTION,
 ];

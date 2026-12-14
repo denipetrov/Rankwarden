@@ -1,5 +1,6 @@
 import type { IndexDescription } from 'mongodb';
 
+import { accountIndex } from '../account-link/account-link.indexes.js';
 import { hiddenIndex } from '../hidden/hidden.indexes.js';
 
 /** Indexes on `characters`. */
@@ -10,6 +11,7 @@ export const CHARACTERS_INDEXES: IndexDescription[] = [
   // range — find({ searchName: { $regex: '^biba' } }).limit(100).
   { key: { searchName: 1 }, name: 'character_search' },
   hiddenIndex('character_hidden'),
+  accountIndex('character_account'),
   // One compound wildcard index serves ordered queries for every bracket:
   //   find({ seasonId, region, 'ratings.3v3': { $gt: 0 } }).sort({ 'ratings.3v3': -1 })
   // Measured index-ordered (no blocking sort) and 4.6x smaller than the five

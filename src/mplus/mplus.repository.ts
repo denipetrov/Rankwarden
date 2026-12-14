@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { AnyBulkWriteOperation } from 'mongodb';
 
 import { MongoService } from '../database/mongo.service.js';
+import { AccountLinkRegistry } from '../account-link/account-link.registry.js';
 import { HiddenRegistry } from '../hidden/hidden.registry.js';
 import type { RaiderIoRegion } from '../raiderio/raiderio.constants.js';
 import { type MplusAffixDocument } from './entities/mplus-affix.entity.js';
@@ -36,6 +37,7 @@ export class MplusRepository {
   constructor(
     private readonly mongo: MongoService,
     private readonly hidden: HiddenRegistry,
+    private readonly accounts: AccountLinkRegistry,
   ) {}
 
   private get runs() {
@@ -148,6 +150,7 @@ export class MplusRepository {
                   character.realmSlug,
                   character.characterName,
                 ),
+                accountId: this.accounts.accountOfKey(character.key),
               },
             },
             upsert: true,
@@ -222,6 +225,7 @@ export class MplusRepository {
     const derived = withDungeonRuns({}, dungeonRuns, seasonDungeons);
     Object.assign(update, derived);
     update.previousMythicScore = existing.mythicScore ?? null;
+    update.accountId = this.accounts.accountOfKey(key);
 
     await this.characters.updateOne({ season, key }, { $set: update });
 

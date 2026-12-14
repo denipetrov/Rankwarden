@@ -22,6 +22,7 @@ import {
   CHARACTERS_COLLECTION,
   GUILDS_COLLECTION,
   HIDDEN_ENTRIES_COLLECTION,
+  ACCOUNT_LINKS_COLLECTION,
   MPLUS_AFFIXES_COLLECTION,
   MPLUS_ARCHIVE_CHARACTERS_COLLECTION,
   MPLUS_ARCHIVE_RUNS_COLLECTION,
@@ -35,13 +36,14 @@ import {
   SPEC_REPRESENTATION_COLLECTION,
 } from '../../src/database/collections.js';
 
-/** The eight indexes `characters` must carry, whatever the bracket count. */
+/** The nine indexes `characters` must carry, whatever the bracket count. */
 export const CHARACTER_INDEXES = [
   '_id_',
   'character_identity',
   'character_lookup',
   'character_search',
   'character_hidden',
+  'character_account',
   'bracket_ratings',
   'enrichment_specs_staleness',
   'enrichment_profile_staleness',
@@ -66,6 +68,7 @@ export async function expectInvariants(
   await expectRatingRowsLabelled(db);
   await expectPreviousValuesKept(db);
   await expectHiddenFollowsList(db);
+  await expectAccountFollowsLinks(db);
   await expectIdentityUniqueness(db);
   await expectIndexInventory(db);
   await expectRepresentationCoherent(db);
@@ -340,6 +343,37 @@ export async function expectHiddenFollowsList(db: Db): Promise<void> {
   expect(wrong.slice(0, 5), 'I34: hidden follows the hidden list').toEqual([]);
 }
 
+/**
+ * I35 — every character and Mythic+ character says which account it belongs
+ * to, and says what `account_links` says: a PvP document by its Blizzard id, a
+ * Mythic+ one by its name key. Null, never absent, when linked to none.
+ */
+export async function expectAccountFollowsLinks(db: Db): Promise<void> {
+  const links = await db.collection(ACCOUNT_LINKS_COLLECTION).find({}).toArray();
+  const byId = new Map(links.map((l) => [`${l.region}/${l.characterId}`, l.accountId]));
+  const byKey = new Map(links.map((l) => [l.key, l.accountId]));
+
+  const characters = await db
+    .collection(CHARACTERS_COLLECTION)
+    .find({}, { projection: { region: 1, characterId: 1, accountId: 1 } })
+    .toArray();
+  const mplus = await db
+    .collection(MPLUS_CHARACTERS_COLLECTION)
+    .find({}, { projection: { key: 1, accountId: 1 } })
+    .toArray();
+
+  const wrong = [
+    ...characters
+      .filter((doc) => doc.accountId !== (byId.get(`${doc.region}/${doc.characterId}`) ?? null))
+      .map((doc) => `characters ${doc.region}/${doc.characterId}: ${doc.accountId}`),
+    ...mplus
+      .filter((doc) => doc.accountId !== (byKey.get(doc.key) ?? null))
+      .map((doc) => `mplus_characters ${doc.key}: ${doc.accountId}`),
+  ];
+
+  expect(wrong.slice(0, 5), 'I35: accountId follows account_links').toEqual([]);
+}
+
 /** I6 — identity uniqueness, verified rather than trusted to the index. */
 export async function expectIdentityUniqueness(db: Db): Promise<void> {
   const duplicateCharacters = await db
@@ -446,7 +480,7 @@ export async function expectIndexInventory(db: Db): Promise<void> {
     .map((index) => index.name)
     .sort();
 
-  expect(names, 'I8: characters must hold exactly eight indexes').toEqual(
+  expect(names, 'I8: characters must hold exactly nine indexes').toEqual(
     [...CHARACTER_INDEXES].sort(),
   );
 }

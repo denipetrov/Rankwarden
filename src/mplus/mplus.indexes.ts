@@ -1,5 +1,6 @@
 import type { IndexDescription } from 'mongodb';
 
+import { accountIndex } from '../account-link/account-link.indexes.js';
 import { hiddenIndex } from '../hidden/hidden.indexes.js';
 
 /** Indexes on `mplus_runs`. */
@@ -30,6 +31,7 @@ export const MPLUS_CHARACTERS_INDEXES: IndexDescription[] = [
   // range — find({ searchName: { $regex: '^biba' } }).limit(100).
   { key: { searchName: 1 }, name: 'mplus_character_search' },
   hiddenIndex('mplus_character_hidden'),
+  accountIndex('mplus_character_account'),
   // The board filtered to one class, spec or role, still index-ordered by
   // score: across every region, and within one. Without them a filtered page
   // reads the whole board and discards what does not match.

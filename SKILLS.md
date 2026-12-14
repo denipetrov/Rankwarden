@@ -110,6 +110,8 @@ this file updated in the same change.
   `searchNameOf` and nothing else (§5.13).
 - Every write of a `characters`, `mplus_characters` or `guilds` document sets `hidden`
   from `HiddenRegistry`, never leaves it alone and never hard-codes it (§5.15).
+- Every write of a `characters` or `mplus_characters` document sets `accountId` from
+  `AccountLinkRegistry`, the same way (§5.19).
 
 **Code conventions**
 
@@ -279,6 +281,8 @@ src/
   sync/                         POST /characters/sync, POST /mplus/characters/sync
   hidden/                       POST /hidden, and HiddenRegistry: the hidden list every
                                 character and guild write consults
+  account-link/                 POST /accounts/characters, and AccountLinkRegistry: which
+                                characters belong to which player account (§5.19)
   news/                         the Blue Tracker feed into forum_posts: ForumApi (public
                                 Discourse endpoint, no quota), NewsService, NewsScheduler
   health/                       GET /health, /health/ready, /health/seasons
@@ -1097,7 +1101,7 @@ duplicates and reports success.
 Indexes: `character_identity` (unique `seasonId+region+characterId`), `character_lookup`
 (`characterName+realmSlug`), `enrichment_specs_staleness` and `enrichment_profile_staleness`
 (`characterType` then the timestamp), `character_search` (§5.13), `character_hidden` (§5.15),
-and **`bracket_ratings`** — a compound wildcard `{ seasonId: 1, region: 1, 'ratings.$**': 1 }`.
+`character_account` (§5.19), and **`bracket_ratings`** — a compound wildcard `{ seasonId: 1, region: 1, 'ratings.$**': 1 }`.
 
 **`characterType`** says where a character came from: `PvP` from the ladder sweep, `M+`
 from the Mythic+ ingestion. It decides whether enrichment owes the character a profile
@@ -1407,6 +1411,7 @@ Indexes — `mplus_runs`: `run_identity` (unique `season+region+keystoneRunId`),
 `mplus_character_identity` (unique `season+key`, and what the merge read `$in`s on),
 `mplus_score_board` (`season+region+mythicScore` desc — the front end's sort),
 `mplus_character_lookup`, `mplus_character_search` (§5.13), `mplus_character_hidden` (§5.15),
+`mplus_character_account` (§5.19),
 and the filtered boards: `mplus_class_board`, `mplus_spec_board`,
 `mplus_role_board` (`season` + `profile.classId` / `profile.specId` / `profile.role` +
 `mythicScore` desc, across regions) and their `…_region_board` twins with `region` after
@@ -2370,6 +2375,43 @@ the first run read all 31 raids of 2026-12-11 in about a thousand requests (35 a
 rewards, 56 feats, 23 mount drops, every mount linked), later runs only the running ones.
 `POST /admin/raid-rewards` runs it now.
 
+### 5.19 Account links — `accountId` and `account_links`
+
+`characters` and `mplus_characters` carry `accountId: string | null`: which player account
+the character belongs to, so the leaderboards can group a player's characters. Soulseeker
+sends it through `POST /accounts/characters` (§7) after a Battle.net login. The contract is
+Soulseeker's `src/docs/rankwarden-account-link.md`.
+
+- **The id is opaque.** It is not the Battle.net id: Soulseeker derives it with an HMAC and
+  a secret only it holds (22 characters of `[A-Za-z0-9_-]`). It can be shown, except for a
+  hidden character (§5.15): a hidden player must not be findable through their alts.
+  Rankwarden never derives anything from it.
+- **The list is `account_links`**, one document per linked character:
+  `{ key, region, realmSlug, name, characterId, accountId, linkedAt }`, `key` being
+  `mplusCharacterKey`. Indexes `account_link_identity` (unique `key`) and
+  `account_link_account` (`accountId`). `AccountLinkRegistry` loads it in `onModuleInit` and
+  keeps two maps in memory: by `region/characterId` for `characters`, by key for
+  `mplus_characters` (Raider.io's documents carry no Blizzard id).
+- **A list replaces the account's last one.** Listed characters are linked (moved from
+  another account if need be: the last login wins); characters the account no longer lists
+  are unlinked; an empty list unlinks everything. A link to a listed Blizzard id under an old
+  name (a rename or transfer) is dropped too: the PvP documents follow the id and stay
+  linked, the Mythic+ documents under the old name are unlinked. Idempotent; never a 404.
+  Changes are applied one at a time.
+- **Every write sets `accountId` from the list**: the sweep's upsert and the PvP sync by
+  `region+characterId`, the Mythic+ fold and the Mythic+ sync by key. So a new season's
+  document carries the account from its first write. The endpoint writes the list first, then
+  the documents that exist (PvP by `region+characterId` across every season, Mythic+ by
+  `region+realmSlug+nameKey`, as `/hidden` does).
+- **Indexes**: `character_account` and `mplus_character_account`, `{ accountId: 1 }`,
+  partial on `{ accountId: { $gt: '' } }`, so the many unlinked characters cost no entry.
+  Not `$type: 'string'`: the planner does not use such an index for `find({ accountId })`.
+- **Documents from before the field existed** are set to `null` at boot. The indexes are
+  partial, so this reads the collection (about a second for 500k documents), and finds
+  nothing once done.
+- **Not carried**: the `*_ratings` rows and the archives. Invariant **I35** holds every
+  stored value to the list.
+
 ## 6. Blizzard API surface
 
 All calls go through `BlizzardHttpService`: one shared got instance, bearer auth injected
@@ -2705,6 +2747,32 @@ Hides or shows a player or a guild, for the backend to leave off its boards (§5
   hidden when a ladder or board first lists them; `updated` then reads 0.
 - **Idempotent**, and not blocked by a running job, unlike the sync endpoints.
 - `hidden: false` shows them again and removes the entry.
+
+**No authentication**, exactly as above.
+
+### `POST /accounts/characters`
+
+Replaces the characters linked to one player account (§5.19). Soulseeker sends every
+character of the Battle.net account after a login, at most once per account per 10 minutes.
+
+```http
+{ "accountId": "q7Xk2mP9vR4sT1wY8zB3cD",
+  "characters": [
+    { "region": "eu", "realmSlug": "tarren-mill", "name": "Somename", "characterId": 210000001 },
+    { "region": "us", "realmSlug": "illidan", "name": "Othername", "characterId": 98000002 } ] }
+→ 200 { "accountId": "q7Xk2mP9vR4sT1wY8zB3cD", "characters": 2,
+        "linked": { "characters": 5, "mplusCharacters": 3 },
+        "unlinked": { "characters": 0, "mplusCharacters": 0 } }
+```
+
+| Response | Meaning                                                                                  |
+| -------- | ---------------------------------------------------------------------------------------- |
+| 200      | Recorded; `linked` and `unlinked` count the stored documents reached, every season       |
+| 400      | Invalid payload: an `accountId` that is not 22 `[A-Za-z0-9_-]`, a region not in `us eu kr tw`, an empty name or realm, a non-positive id, more than 1000 characters |
+
+- The schema is Soulseeker's `account-characters.dto.ts`, copied: a 400 means they drifted.
+- **Never a 404**; an empty list is valid and unlinks the whole account.
+- **Idempotent**, and not blocked by a running job.
 
 **No authentication**, exactly as above.
 

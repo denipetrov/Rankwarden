@@ -60,6 +60,13 @@ export interface CharacterDocument {
    * left alone, so a document a write creates is hidden from the start.
    */
   hidden: boolean;
+  /**
+   * The player account this character belongs to, as Soulseeker last said
+   * (`account_links`); null when linked to none. Opaque, and safe to show, but
+   * never for a hidden player. Set on every write from that list, matched on
+   * `characterId`, which survives renames and realm transfers.
+   */
+  accountId: string | null;
   /** Full per-bracket payload. Never indexed — read, not searched. */
   brackets: Partial<Record<Bracket, BracketStats>>;
   /**
