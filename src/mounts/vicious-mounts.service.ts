@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 
 import { AchievementApi } from '../blizzard/achievement.api.js';
 import type { Region } from '../blizzard/blizzard.constants.js';
+import { factionOf } from '../blizzard/faction.js';
+import { staticDataRegion } from '../blizzard/static-data-region.js';
 import { ItemApi } from '../blizzard/item.api.js';
 import type { Env } from '../config/env.schema.js';
 import type { MountDocument, MountFaction } from './mount.entity.js';
@@ -49,7 +51,7 @@ export class ViciousMountsService implements OnApplicationBootstrap {
     private readonly repository: MountsRepository,
   ) {
     this.enabled = config.get('SEASON_REWARDS_ENABLED', { infer: true });
-    this.region = config.get('BLIZZARD_REGIONS', { infer: true })[0];
+    this.region = staticDataRegion(config);
   }
 
   async onApplicationBootstrap(): Promise<void> {
@@ -164,8 +166,4 @@ export class ViciousMountsService implements OnApplicationBootstrap {
 
     return item;
   }
-}
-
-function factionOf(type: string | undefined): MountFaction | null {
-  return type === 'ALLIANCE' || type === 'HORDE' ? type : null;
 }

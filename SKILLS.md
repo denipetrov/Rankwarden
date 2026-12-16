@@ -882,7 +882,7 @@ The scheduler takes one season per pass and comes straight back while work remai
 `ARCHIVE_SEASON_PAUSE_MS` between seasons. A season Blizzard refuses (403 or 404: seasons
 22–26 answer 403, 20–21 answer 404) is marked `unarchivable` and skipped permanently, so one
 dead season cannot block the backlog behind it or be asked for again every tick. The ladder
-archive and the rewards share that rule through `isRefusedSeason`. Any other
+archive and both kinds of season rewards (PvP and Mythic+) share that rule through `isRefusedSeason` (`blizzard-api.error.ts`). Any other
 failure, and any season that comes back **incomplete** (a failed bracket), is skipped for
 the rest of that tick only. The incomplete case matters because `nextPending` would hand the
 same season straight back: before it was skipped, one bracket that kept failing was retried
@@ -1730,7 +1730,7 @@ figures, `finalised: true` — and only a finalised record is ever settled.
 | before `season-df-4` in `cn`               | **500**, consistently | `failed`, then `unavailable`             |
 
 The 500 is why a cap exists: it is not a 404 and does not settle itself, so without one the
-archive would ask again on every tick for ever. Three final attempts (`MAX_ATTEMPTS`) still
+archive would ask again on every tick for ever. Three final attempts (`MAX_FINAL_ATTEMPTS` in `final-reads.ts`, shared with the season rewards) still
 absorb a real outage spread over three ticks. The cap applies to the archive's final reads
 only; a live season is never given up on, and a finalised record from before this rule
 (2026-09-26) is read once more to be finalised.

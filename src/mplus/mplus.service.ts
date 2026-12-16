@@ -29,7 +29,7 @@ import {
 import type { MplusSeasonDocument } from '../mplus-season/entities/mplus-season.entity.js';
 import type { MplusAffixDocument } from './entities/mplus-affix.entity.js';
 import type { MplusRunDocument } from './entities/mplus-run.entity.js';
-import { MplusCharacterAccumulator, toAffixDocument, toRunDocument } from './mplus.mapper.js';
+import { foldRankings, MplusCharacterAccumulator } from './mplus.mapper.js';
 import { MplusRepository } from './mplus.repository.js';
 
 /** What one region's pass achieved. */
@@ -471,16 +471,7 @@ export class MplusService {
         // than the page cap.
         if (page.rankings.length === 0) exhausted = true;
 
-        for (const ranking of page.rankings) {
-          runs.push(toRunDocument(ranking, region, fetchedAt));
-          accumulator.add(ranking, fetchedAt);
-
-          for (const modifier of ranking.run.weekly_modifiers) {
-            if (!affixes.has(modifier.id)) {
-              affixes.set(modifier.id, toAffixDocument(modifier, fetchedAt));
-            }
-          }
-        }
+        foldRankings(page.rankings, region, fetchedAt, { runs, affixes, accumulator });
       }
 
       // Affixes before the runs that reference them, so a reader following an

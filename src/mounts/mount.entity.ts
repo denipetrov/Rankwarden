@@ -1,5 +1,7 @@
+import type { Faction } from '../blizzard/faction.js';
+
 /** The side a mount is for; null when both can use it. */
-export type MountFaction = 'ALLIANCE' | 'HORDE';
+export type MountFaction = Faction;
 
 /** Where a mount's season came from. */
 export type MountSource =

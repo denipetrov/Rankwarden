@@ -9,14 +9,13 @@ import { type RaidDifficulty, type RaidRankingRegion } from '../raiderio/raideri
 import { RaidingApi } from '../raiderio/raiding.api.js';
 import type { RaidRanking } from '../raiderio/schemas/raid-rankings.schema.js';
 import { BossRepository, type BossStamps } from './boss.repository.js';
-import type { GuildDocument } from './entities/guild.entity.js';
 import type { RaidEncounter } from './entities/raid.entity.js';
 import { GuildRepository } from './guild.repository.js';
 import { RaidCatalogueService } from './raid-catalogue.service.js';
 import {
   keepKnownItemLevels,
   toBossRankedGuild,
-  toGuildDocument,
+  guildsOf,
   toRankedGuild,
 } from './raid-rankings.mapper.js';
 import { RaidRankingsRepository, type RaidRankingTarget } from './raid-rankings.repository.js';
@@ -428,8 +427,7 @@ export class RaidRankingsService {
     const { raid, region, difficulty } = target;
     const entries = await this.readPages(raid.slug, region, difficulty);
 
-    const guilds = new Map<number, Omit<GuildDocument, 'hidden'>>();
-    for (const entry of entries) guilds.set(entry.guild.id, toGuildDocument(entry, now));
+    const guilds = guildsOf(entries, now);
 
     const board = entries.map((entry) => toRankedGuild(entry, raid.encounters));
     const unknown = new Set(
@@ -448,7 +446,7 @@ export class RaidRankingsService {
     }
 
     // Guilds before the board, so a guildId on a raid always resolves.
-    const written = await this.guilds.upsertGuilds([...guilds.values()]);
+    const written = await this.guilds.upsertGuilds(guilds);
     await this.repository.setBoard(raid.id, region, difficulty, board, now);
 
     return written;
@@ -472,10 +470,9 @@ export class RaidRankingsService {
       this.timeoutMs,
     );
 
-    const guilds = new Map<number, Omit<GuildDocument, 'hidden'>>();
-    for (const entry of entries) guilds.set(entry.guild.id, toGuildDocument(entry, now));
+    const guilds = guildsOf(entries, now);
 
-    const written = await this.guilds.upsertGuilds([...guilds.values()]);
+    const written = await this.guilds.upsertGuilds(guilds);
     const previous = await this.bosses.board(encounter.id, region, difficulty);
     await this.bosses.setBoard(
       {

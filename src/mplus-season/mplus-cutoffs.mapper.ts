@@ -8,6 +8,7 @@ import type {
   MplusCutoffBand,
   MplusSeasonCutoffs,
 } from './entities/mplus-cutoffs.entity.js';
+import { toDate } from '../common/utils/dates.js';
 
 function toBand(band: SeasonCutoffBand | null | undefined): MplusCutoffBand | null {
   if (!band) return null;
@@ -41,15 +42,6 @@ function toCutoff(entry: SeasonCutoffEntry | null | undefined): MplusCutoff | nu
   if (!cutoff.alliance && !cutoff.horde && !cutoff.all) return null;
 
   return cutoff;
-}
-
-/** Raider.io's `Mon Jan 19 2026 22:41:01 GMT+0000 (…)`, or null if unparseable. */
-function toDate(value: string | null | undefined): Date | null {
-  if (!value) return null;
-
-  const at = Date.parse(value);
-
-  return Number.isFinite(at) ? new Date(at) : null;
 }
 
 /**

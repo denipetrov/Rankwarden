@@ -10,12 +10,20 @@ import type {
   RaidEncounterPull,
   RaidRankedGuild,
 } from './entities/raid.entity.js';
+import { toDate } from '../common/utils/dates.js';
 
-function toDate(value: string | null | undefined): Date | null {
-  if (!value) return null;
-  const at = Date.parse(value);
+/**
+ * The guilds a board names, each once: a guild on a board twice is written
+ * once, as its last entry describes it.
+ */
+export function guildsOf(
+  entries: readonly { guild: RankedGuild }[],
+  updatedAt: Date,
+): Omit<GuildDocument, 'hidden'>[] {
+  const guilds = new Map<number, Omit<GuildDocument, 'hidden'>>();
+  for (const entry of entries) guilds.set(entry.guild.id, toGuildDocument(entry, updatedAt));
 
-  return Number.isFinite(at) ? new Date(at) : null;
+  return [...guilds.values()];
 }
 
 /** The guild a ranking entry describes, as the `guilds` collection stores it. */

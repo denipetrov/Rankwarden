@@ -1,3 +1,4 @@
+import { uniqueMap } from '../common/utils/unique-map.js';
 import { parseSeasonLabel } from '../rewards/season-achievements.js';
 
 /** What is known of a PvP season to give it its expansion. */
@@ -24,18 +25,13 @@ export function seasonExpansions(
   seasons: readonly SeasonForExpansion[],
   known: ReadonlyMap<number, number>,
 ): Map<number, number | null> {
-  const byName = new Map<string, number>();
-  const clashing = new Set<string>();
+  const claims: [string, number][] = [];
   for (const { seasonId, label } of seasons) {
     const expansionId = known.get(seasonId);
     const name = label ? parseSeasonLabel(label)?.expansion : undefined;
-    if (expansionId === undefined || !name) continue;
-
-    const claimed = byName.get(name);
-    if (claimed !== undefined && claimed !== expansionId) clashing.add(name);
-    byName.set(name, expansionId);
+    if (expansionId !== undefined && name) claims.push([name, expansionId]);
   }
-  for (const name of clashing) byName.delete(name);
+  const byName = uniqueMap(claims);
 
   return new Map(
     seasons.map(({ seasonId, label }) => {

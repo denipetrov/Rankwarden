@@ -5,6 +5,7 @@ import { RunLogger } from '@denipetrov/spirit-link/logging';
 import { AchievementApi } from '../blizzard/achievement.api.js';
 import type { Region } from '../blizzard/blizzard.constants.js';
 import { ItemApi } from '../blizzard/item.api.js';
+import { staticDataRegion } from '../blizzard/static-data-region.js';
 import { JournalApi } from '../blizzard/journal.api.js';
 import type { Achievement, AchievementRef } from '../blizzard/schemas/achievement.schema.js';
 import type {
@@ -96,7 +97,7 @@ export class RaidRewardsService {
     private readonly seasonAchievements: SeasonAchievementsService,
     private readonly repository: RaidRewardsRepository,
   ) {
-    this.region = config.get('BLIZZARD_REGIONS', { infer: true })[0];
+    this.region = staticDataRegion(config);
     this.concurrency = Math.max(
       1,
       Math.floor(config.get('BLIZZARD_CONCURRENCY', { infer: true }) / 2),

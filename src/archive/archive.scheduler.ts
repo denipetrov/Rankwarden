@@ -11,7 +11,8 @@ import { QuotaBudget, QuotaConsumer } from '../common/quota/quota-budget.service
 import { PendingWork } from '../common/pending-work.js';
 import { describeError, errorStack } from '../common/utils/errors.js';
 import type { Env } from '../config/env.schema.js';
-import { ArchiveService, isRefusedSeason } from './archive.service.js';
+import { isRefusedSeason } from '../blizzard/http/blizzard-api.error.js';
+import { ArchiveService } from './archive.service.js';
 import type { Subscription } from 'rxjs';
 
 const INTERVAL_NAME = 'season-archive';

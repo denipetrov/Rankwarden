@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { fillPath } from '../common/utils/path-template.js';
 import type { Env } from '../config/env.schema.js';
 import type { Region } from './blizzard.constants.js';
-import { BlizzardApiError } from './http/blizzard-api.error.js';
+import { orNullIfNotFound } from './http/blizzard-api.error.js';
 import { BlizzardHttpService } from './http/blizzard-http.service.js';
 import {
   itemSchema,
@@ -95,14 +95,11 @@ export class ItemApi {
   }
 
   /** One item; null when Blizzard does not know it. */
-  async getItem(region: Region, itemId: number): Promise<Item | null> {
-    try {
-      return itemSchema.parse(
+  getItem(region: Region, itemId: number): Promise<Item | null> {
+    return orNullIfNotFound(async () =>
+      itemSchema.parse(
         await this.http.get(region, fillPath(this.itemPath, { itemId }), { namespace: 'static' }),
-      );
-    } catch (error) {
-      if (error instanceof BlizzardApiError && error.isNotFound) return null;
-      throw error;
-    }
+      ),
+    );
   }
 }

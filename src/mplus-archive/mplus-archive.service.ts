@@ -9,11 +9,7 @@ import { mapWithConcurrency } from '../common/utils/concurrency.js';
 import { describeError, errorStack } from '../common/utils/errors.js';
 import type { Env } from '../config/env.schema.js';
 import type { MplusAffixDocument } from '../mplus/entities/mplus-affix.entity.js';
-import {
-  MplusCharacterAccumulator,
-  toAffixDocument,
-  toRunDocument,
-} from '../mplus/mplus.mapper.js';
+import { foldRankings, MplusCharacterAccumulator } from '../mplus/mplus.mapper.js';
 import { MplusRepository } from '../mplus/mplus.repository.js';
 import { RaiderIoApiError } from '../raiderio/http/raiderio-api.error.js';
 import { MythicPlusApi } from '../raiderio/mythic-plus.api.js';
@@ -501,16 +497,7 @@ export class MplusArchiveService {
         entry.pagesFetched += 1;
         if (data.rankings.length === 0) exhausted = true;
 
-        for (const ranking of data.rankings) {
-          runs.push(toRunDocument(ranking, region, archivedAt));
-          accumulator.add(ranking, archivedAt);
-
-          for (const modifier of ranking.run.weekly_modifiers) {
-            if (!affixes.has(modifier.id)) {
-              affixes.set(modifier.id, toAffixDocument(modifier, archivedAt));
-            }
-          }
-        }
+        foldRankings(data.rankings, region, archivedAt, { runs, affixes, accumulator });
       }
 
       // Affixes before the runs that reference them, as the live pass does. The

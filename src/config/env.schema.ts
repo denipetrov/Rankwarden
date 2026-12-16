@@ -87,85 +87,75 @@ const pathTemplate = (fallback: string, placeholders: readonly string[] = []) =>
     });
 
 /**
+ * A comma-separated list, every entry of which must be one of `allowed`:
+ * lower-cased, duplicates dropped, at least one. `rejects` runs first, for an
+ * entry that is known but wrong in this list, and returns its message.
+ */
+const enumCsv = <T extends string>(
+  fallback: string,
+  allowed: readonly T[],
+  noun: { one: string; some: string },
+  rejects?: (parts: string[]) => string | null,
+) =>
+  z
+    .string()
+    .default(fallback)
+    .transform((value, ctx) => {
+      const parts = split(value).map((part) => part.toLowerCase());
+
+      if (parts.length === 0) {
+        ctx.addIssue({ code: 'custom', message: `must name at least one ${noun.one}` });
+        return z.NEVER;
+      }
+
+      const rejected = rejects?.(parts) ?? null;
+      if (rejected !== null) {
+        ctx.addIssue({ code: 'custom', message: rejected });
+        return z.NEVER;
+      }
+
+      const unknown = parts.filter((part) => !(allowed as readonly string[]).includes(part));
+
+      if (unknown.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          message:
+            `unknown ${noun.some} ${unknown.join(', ')}; ` +
+            `expected any of ${allowed.join(', ')}`,
+        });
+        return z.NEVER;
+      }
+
+      return [...new Set(parts)] as T[];
+    });
+
+const REGION_NOUN = { one: 'region', some: 'region(s)' };
+
+/**
  * Comma-separated regions, every one of which must be a region we actually
  * serve. Previously a free-form list filtered by `isRegion` at four separate
  * call sites, so `us,eur` booted reporting two regions and ingested one. A typo
  * in the deployment config is a boot failure, not a silent halving of coverage.
  */
-const regionCsv = (fallback: string) =>
-  z
-    .string()
-    .default(fallback)
-    .transform((value, ctx) => {
-      const parts = split(value).map((part) => part.toLowerCase());
-
-      if (parts.length === 0) {
-        ctx.addIssue({ code: 'custom', message: 'must name at least one region' });
-        return z.NEVER;
-      }
-
-      const unknown = parts.filter((part) => !(REGIONS as readonly string[]).includes(part));
-
-      if (unknown.length > 0) {
-        ctx.addIssue({
-          code: 'custom',
-          message: `unknown region(s) ${unknown.join(', ')}; expected any of ${REGIONS.join(', ')}`,
-        });
-        return z.NEVER;
-      }
-
-      return [...new Set(parts)] as Region[];
-    });
+const regionCsv = (fallback: string) => enumCsv<Region>(fallback, REGIONS, REGION_NOUN);
 
 /**
  * Comma-separated Raider.io regions.
  *
- * Its own validator rather than a reuse of `regionCsv`, because the two lists
- * genuinely differ: Raider.io serves `cn`, which the global Blizzard Game Data
- * API does not. It also rejects `world` by name - that pseudo-region is the
- * union of the real ones, so ingesting it alongside them would fetch every run
- * twice and leave the runs with no region of their own to be filtered by, and
- * the failure would look like duplicated data rather than a configuration
- * mistake.
+ * Its own list rather than a reuse of `regionCsv`, because the two genuinely
+ * differ: Raider.io serves `cn`, which the global Blizzard Game Data API does
+ * not. It also rejects `world` by name - that pseudo-region is the union of the
+ * real ones, so ingesting it alongside them would fetch every run twice and
+ * leave the runs with no region of their own to be filtered by, and the failure
+ * would look like duplicated data rather than a configuration mistake.
  */
 const raiderIoRegionCsv = (fallback: string) =>
-  z
-    .string()
-    .default(fallback)
-    .transform((value, ctx) => {
-      const parts = split(value).map((part) => part.toLowerCase());
-
-      if (parts.length === 0) {
-        ctx.addIssue({ code: 'custom', message: 'must name at least one region' });
-        return z.NEVER;
-      }
-
-      if (parts.includes(AGGREGATE_REGION)) {
-        ctx.addIssue({
-          code: 'custom',
-          message:
-            `"${AGGREGATE_REGION}" is the union of every other region, so ingesting it ` +
-            'alongside them would store each run twice; list the real regions instead',
-        });
-        return z.NEVER;
-      }
-
-      const unknown = parts.filter(
-        (part) => !(RAIDERIO_REGIONS as readonly string[]).includes(part),
-      );
-
-      if (unknown.length > 0) {
-        ctx.addIssue({
-          code: 'custom',
-          message:
-            `unknown region(s) ${unknown.join(', ')}; ` +
-            `expected any of ${RAIDERIO_REGIONS.join(', ')}`,
-        });
-        return z.NEVER;
-      }
-
-      return [...new Set(parts)] as RaiderIoRegion[];
-    });
+  enumCsv<RaiderIoRegion>(fallback, RAIDERIO_REGIONS, REGION_NOUN, (parts) =>
+    parts.includes(AGGREGATE_REGION)
+      ? `"${AGGREGATE_REGION}" is the union of every other region, so ingesting it ` +
+        'alongside them would store each run twice; list the real regions instead'
+      : null,
+  );
 
 /**
  * Comma-separated raid-ranking boards. `world` is welcome here, unlike in
@@ -173,63 +163,14 @@ const raiderIoRegionCsv = (fallback: string) =>
  * copy of the regional ones.
  */
 const raidRankingRegionCsv = (fallback: string) =>
-  z
-    .string()
-    .default(fallback)
-    .transform((value, ctx) => {
-      const parts = split(value).map((part) => part.toLowerCase());
-
-      if (parts.length === 0) {
-        ctx.addIssue({ code: 'custom', message: 'must name at least one region' });
-        return z.NEVER;
-      }
-
-      const unknown = parts.filter(
-        (part) => !(RAID_RANKING_REGIONS as readonly string[]).includes(part),
-      );
-
-      if (unknown.length > 0) {
-        ctx.addIssue({
-          code: 'custom',
-          message:
-            `unknown region(s) ${unknown.join(', ')}; ` +
-            `expected any of ${RAID_RANKING_REGIONS.join(', ')}`,
-        });
-        return z.NEVER;
-      }
-
-      return [...new Set(parts)] as RaidRankingRegion[];
-    });
+  enumCsv<RaidRankingRegion>(fallback, RAID_RANKING_REGIONS, REGION_NOUN);
 
 /** Comma-separated raid difficulties, each of which the rankings endpoint must know. */
 const raidDifficultyCsv = (fallback: string) =>
-  z
-    .string()
-    .default(fallback)
-    .transform((value, ctx) => {
-      const parts = split(value).map((part) => part.toLowerCase());
-
-      if (parts.length === 0) {
-        ctx.addIssue({ code: 'custom', message: 'must name at least one difficulty' });
-        return z.NEVER;
-      }
-
-      const unknown = parts.filter(
-        (part) => !(RAID_DIFFICULTIES as readonly string[]).includes(part),
-      );
-
-      if (unknown.length > 0) {
-        ctx.addIssue({
-          code: 'custom',
-          message:
-            `unknown difficulty(ies) ${unknown.join(', ')}; ` +
-            `expected any of ${RAID_DIFFICULTIES.join(', ')}`,
-        });
-        return z.NEVER;
-      }
-
-      return [...new Set(parts)] as RaidDifficulty[];
-    });
+  enumCsv<RaidDifficulty>(fallback, RAID_DIFFICULTIES, {
+    one: 'difficulty',
+    some: 'difficulty(ies)',
+  });
 
 /**
  * Every environment variable the service reads, validated once at boot.

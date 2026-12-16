@@ -1,3 +1,5 @@
+import type { Faction } from '../blizzard/faction.js';
+
 /**
  * What a `gear` document is: a season's rated armor (`gladiator-set`) or its
  * Elite look (`elite-set`), from an ensemble; its weapons (`gladiator-weapons`)
@@ -8,7 +10,7 @@ export type GearType =
   'gladiator-set' | 'elite-set' | 'gladiator-weapons' | 'elite-weapons' | 'gladiator-tabard';
 
 /** The faction an item is for, as Blizzard's requirements name it. */
-export type GearFaction = 'ALLIANCE' | 'HORDE';
+export type GearFaction = Faction;
 
 /** A class allowed to use a piece of gear, as Blizzard names it. */
 export interface GearClass {

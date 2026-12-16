@@ -7,6 +7,7 @@ import {
   HIDDEN_ENTRIES_COLLECTION,
   MPLUS_CHARACTERS_COLLECTION,
 } from '../database/collections.js';
+import { defaultMissingField } from '../database/default-missing-field.js';
 import { MongoService } from '../database/mongo.service.js';
 import type { CharacterDocument } from '../leaderboard/entities/character.entity.js';
 import {
@@ -66,13 +67,7 @@ export class HiddenRegistry implements OnModuleInit {
     // Documents written before the field existed are visible: the default,
     // written once. Answered from the `hidden` index, so on every later boot
     // it reads an empty range.
-    let defaulted = 0;
-    for (const name of MARKED_COLLECTIONS) {
-      const result = await this.mongo
-        .collection(name)
-        .updateMany({ hidden: { $exists: false } }, { $set: { hidden: false } });
-      defaulted += result.modifiedCount;
-    }
+    const defaulted = await defaultMissingField(this.mongo, MARKED_COLLECTIONS, 'hidden', false);
 
     this.logger.log(
       `${this.characters.size} hidden players, ${this.guilds.size} hidden guilds` +

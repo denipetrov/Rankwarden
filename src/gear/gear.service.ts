@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { RunLogger } from '@denipetrov/spirit-link/logging';
 
 import type { Region } from '../blizzard/blizzard.constants.js';
+import { factionOf } from '../blizzard/faction.js';
+import { staticDataRegion } from '../blizzard/static-data-region.js';
 import { ItemApi } from '../blizzard/item.api.js';
 import type { Env } from '../config/env.schema.js';
 import {
@@ -67,7 +69,7 @@ export class GearService {
     private readonly items: ItemApi,
     private readonly repository: GearRepository,
   ) {
-    this.region = config.get('BLIZZARD_REGIONS', { infer: true })[0];
+    this.region = staticDataRegion(config);
   }
 
   /** Whether a run is in progress. */
@@ -121,7 +123,7 @@ export class GearService {
         classes: (item.preview_item?.requirements?.playable_classes?.links ?? []).map(
           ({ id, name }) => ({ id, name }),
         ),
-        faction: factionOf(item),
+        faction: itemFaction(item),
         seasonIds: [], // placed below, with every stored set
         description: properDescription(description, lookup),
         useText,
@@ -139,7 +141,7 @@ export class GearService {
     const factions = new Map<number, GearFaction | null>();
     for (const set of stored.filter((entry) => entry.faction === undefined)) {
       const item = await this.items.getItem(this.region, set.id);
-      if (item) factions.set(set.id, factionOf(item));
+      if (item) factions.set(set.id, itemFaction(item));
     }
 
     const changed = new Map<number, SetChange>();
@@ -174,7 +176,6 @@ export class GearService {
 }
 
 /** The faction an item is for ("Alliance Only"); null when either can use it. */
-function factionOf(item: Item): GearFaction | null {
-  const faction = item.preview_item?.requirements?.faction?.value.type;
-  return faction === 'ALLIANCE' || faction === 'HORDE' ? faction : null;
+function itemFaction(item: Item): GearFaction | null {
+  return factionOf(item.preview_item?.requirements?.faction?.value.type);
 }

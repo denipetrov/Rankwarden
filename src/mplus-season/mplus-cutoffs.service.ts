@@ -11,17 +11,8 @@ import type { RaiderIoRegion } from '../raiderio/raiderio.constants.js';
 import type { MplusSeasonCutoffs } from './entities/mplus-cutoffs.entity.js';
 import type { MplusSeasonDocument } from './entities/mplus-season.entity.js';
 import { toSeasonCutoffs } from './mplus-cutoffs.mapper.js';
+import { failedAttempt, failureStatus, isSettled } from './final-reads.js';
 import { MplusCatalogueRepository } from './mplus-catalogue.repository.js';
-
-/**
- * Final reads before a finished season's region is given up on.
- *
- * Three, because the failure this guards against is not transient: `cn` answers
- * 500 — not 404 — for every season before `season-df-4`, so without a cap the
- * archive would ask again on every tick for ever. Three still absorbs a real
- * outage across three ticks. A live season has no cap: it is read every pass.
- */
-const MAX_ATTEMPTS = 3;
 
 /**
  * Reads title and percentile cutoffs from Raider.io onto the season catalogue.
@@ -78,7 +69,7 @@ export class MplusCutoffsService {
       if (entry && isArchivedEverywhere(entry, this.regions)) continue;
 
       const stored = entry?.cutoffs?.[region];
-      if (this.isSettled(stored)) continue;
+      if (isSettled(stored)) continue;
 
       owed.push([region, season, stored]);
     }
@@ -101,7 +92,7 @@ export class MplusCutoffsService {
   async recordSeason(season: MplusSeasonDocument): Promise<number> {
     return this.recordAll(
       this.regions
-        .filter((region) => !this.isSettled(season.cutoffs?.[region]))
+        .filter((region) => !isSettled(season.cutoffs?.[region]))
         .map((region) => () => this.record(season.slug, region, season.cutoffs?.[region], true)),
     );
   }
@@ -129,21 +120,13 @@ export class MplusCutoffsService {
     const touched: string[] = [];
 
     for (const season of seasons) {
-      if (this.regions.every((region) => this.isSettled(season.cutoffs?.[region]))) continue;
+      if (this.regions.every((region) => isSettled(season.cutoffs?.[region]))) continue;
 
       await this.recordSeason(season);
       touched.push(season.slug);
     }
 
     return touched;
-  }
-
-  /**
-   * Finally read, known absent, or given up on: anything but "ask again". Only
-   * the archive's final read settles a region; nothing a live pass wrote does.
-   */
-  private isSettled(cutoffs: MplusSeasonCutoffs | undefined): boolean {
-    return cutoffs?.finalised === true && cutoffs.status !== 'failed';
   }
 
   /**
@@ -170,14 +153,8 @@ export class MplusCutoffsService {
     } catch (error) {
       const reason = describeError(error);
       const missing = error instanceof RaiderIoApiError && error.isNotFound;
-      // Counted afresh when the archive takes over from the live passes: the
-      // cap is for final reads, and live failures say nothing about them.
-      const attempts = (stored?.finalised === final ? (stored?.attempts ?? 0) : 0) + 1;
-      const status = missing
-        ? 'missing'
-        : final && attempts >= MAX_ATTEMPTS
-          ? 'unavailable'
-          : ('failed' as const);
+      const attempts = failedAttempt(stored, final);
+      const status = missing ? ('missing' as const) : failureStatus(final, attempts);
 
       // The shape is kept whole even on a failure, so a reader never has to
       // branch on which half of the document exists.

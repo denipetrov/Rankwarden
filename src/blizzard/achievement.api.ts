@@ -6,7 +6,7 @@ import { fillPath } from '../common/utils/path-template.js';
 import { TtlCache } from '../common/utils/ttl-cache.js';
 import type { Env } from '../config/env.schema.js';
 import type { Region } from './blizzard.constants.js';
-import { BlizzardApiError } from './http/blizzard-api.error.js';
+import { orNullIfNotFound } from './http/blizzard-api.error.js';
 import { BlizzardHttpService } from './http/blizzard-http.service.js';
 import {
   achievementCategorySchema,
@@ -140,12 +140,9 @@ export class AchievementApi {
     return entries;
   }
 
-  private async read<T>(region: Region, path: string, schema: ZodType<T>): Promise<T | null> {
-    try {
-      return schema.parse(await this.http.get(region, path, { namespace: 'static' }));
-    } catch (error) {
-      if (error instanceof BlizzardApiError && error.isNotFound) return null;
-      throw error;
-    }
+  private read<T>(region: Region, path: string, schema: ZodType<T>): Promise<T | null> {
+    return orNullIfNotFound(async () =>
+      schema.parse(await this.http.get(region, path, { namespace: 'static' })),
+    );
   }
 }

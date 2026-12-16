@@ -3,19 +3,16 @@ import { ConfigService } from '@nestjs/config';
 import { RunLogger } from '@denipetrov/spirit-link/logging';
 
 import type { Region } from '../blizzard/blizzard.constants.js';
-import { BlizzardApiError } from '../blizzard/http/blizzard-api.error.js';
+import { isRefusedSeason } from '../blizzard/http/blizzard-api.error.js';
 import { PvpApi } from '../blizzard/pvp.api.js';
 import { describeError } from '../common/utils/errors.js';
 import type { Env } from '../config/env.schema.js';
 import { isArchivedEverywhere } from '../mplus-archive/mplus-archive.mapper.js';
 import type { RaiderIoRegion } from '../raiderio/raiderio.constants.js';
 import { SeasonAchievementsService } from '../rewards/season-achievements.service.js';
-import type { MplusSeasonRewards } from './entities/mplus-rewards.entity.js';
 import type { MplusSeasonDocument } from './entities/mplus-season.entity.js';
+import { failedAttempt, failureStatus, isSettled } from './final-reads.js';
 import { MplusCatalogueRepository } from './mplus-catalogue.repository.js';
-
-/** Final reads before a finished season's rewards are given up on, as for its cutoffs. */
-const MAX_ATTEMPTS = 3;
 
 /**
  * Reads the titles and mounts of Mythic+ seasons from Blizzard onto the season
@@ -65,7 +62,7 @@ export class MplusRewardsService {
     for (const slug of new Set(current.values())) {
       const season = bySlug.get(slug);
       if (!season || isArchivedEverywhere(season, this.mplusRegions)) continue;
-      if (this.isSettled(season.rewards)) continue;
+      if (isSettled(season.rewards)) continue;
 
       if (await this.record(season, false)) read += 1;
     }
@@ -75,7 +72,7 @@ export class MplusRewardsService {
 
   /** Reads a finished season's rewards once, as it is archived. */
   async recordSeason(season: MplusSeasonDocument): Promise<boolean> {
-    if (this.isSettled(season.rewards)) return false;
+    if (isSettled(season.rewards)) return false;
     return this.record(season, true);
   }
 
@@ -84,17 +81,13 @@ export class MplusRewardsService {
     const touched: string[] = [];
 
     for (const season of seasons) {
-      if (this.isSettled(season.rewards)) continue;
+      if (isSettled(season.rewards)) continue;
 
       await this.record(season, true);
       touched.push(season.slug);
     }
 
     return touched;
-  }
-
-  private isSettled(rewards: MplusSeasonRewards | undefined): boolean {
-    return rewards?.finalised === true && rewards.status !== 'failed';
   }
 
   /** One season. Returns whether it was read; a failure is recorded, never thrown. */
@@ -126,8 +119,8 @@ export class MplusRewardsService {
       return label !== null;
     } catch (error) {
       const reason = describeError(error);
-      const attempts = (stored?.finalised === final ? (stored?.attempts ?? 0) : 0) + 1;
-      const status = final && attempts >= MAX_ATTEMPTS ? 'unavailable' : 'failed';
+      const attempts = failedAttempt(stored, final);
+      const status = failureStatus(final, attempts);
 
       await this.repository.recordRewards(season.slug, {
         status,
@@ -177,7 +170,7 @@ export class MplusRewardsService {
       try {
         ({ startsAt } = await this.pvpApi.getSeason(region, id));
       } catch (error) {
-        if (error instanceof BlizzardApiError && [403, 404].includes(error.statusCode)) {
+        if (isRefusedSeason(error)) {
           this.refused.add(key);
           continue;
         }
@@ -200,7 +193,7 @@ export class MplusRewardsService {
     try {
       return await this.achievements.pvpSeasonLabel(region, seasonId);
     } catch (error) {
-      if (error instanceof BlizzardApiError && [403, 404].includes(error.statusCode)) {
+      if (isRefusedSeason(error)) {
         return null;
       }
       throw error;

@@ -1,3 +1,4 @@
+import { uniqueMap } from '../common/utils/unique-map.js';
 import { seasonLabelOf } from '../rewards/season-achievements.js';
 import type { GearType } from './gear.entity.js';
 
@@ -152,12 +153,19 @@ export function useTextPrefixes(useText: string): string[] {
 }
 
 /**
+ * A description that names seasons: "Legion Season 5, 6, & 7 Elite" → the
+ * expansion (1), the season numbers (2) and " Elite" (3), each optional but the
+ * numbers. No `g` flag, so `exec` keeps no state between calls.
+ */
+const SEASON_DESCRIPTION = /^(?:(.+?) )?Season ([\d\s,&]+?)( Elite)?$/;
+
+/**
  * The season labels a description names: "Legion Season 5, 6, & 7 Elite" →
  * "Legion Season 5", "Legion Season 6", "Legion Season 7"; "Season 13" →
  * "Season 13". Empty for a description of another form.
  */
 export function descriptionLabels(description: string): string[] {
-  const match = /^(?:(.+?) )?Season ([\d\s,&]+?)(?: Elite)?$/.exec(description.trim());
+  const match = SEASON_DESCRIPTION.exec(description.trim());
   if (!match) return [];
 
   const expansion = match[1] ? `${match[1]} ` : '';
@@ -172,7 +180,7 @@ export function descriptionLabels(description: string): string[] {
  * a prefixed one). A key two seasons claim is left out rather than guessed.
  */
 export function seasonLookup(seasons: readonly SeasonNames[]): SeasonLookup {
-  const byPrefix = unique(
+  const byPrefix = uniqueMap(
     seasons.flatMap(({ seasonId, titles }) => {
       const prefixes = titles.flatMap((title) => {
         const prefix = gladiatorPrefix(title);
@@ -184,7 +192,7 @@ export function seasonLookup(seasons: readonly SeasonNames[]): SeasonLookup {
   );
   // Both what its achievements call it ("Warlords Season 1") and its shipped
   // name ("Warlords of Draenor Season 1"): descriptions use either.
-  const byLabel = unique(
+  const byLabel = uniqueMap(
     seasons.flatMap(({ seasonId, names, label }) =>
       [...new Set([seasonLabelOf(names), label])].flatMap((name) =>
         name ? [[name, seasonId] as const] : [],
@@ -213,9 +221,7 @@ export function seasonLookup(seasons: readonly SeasonNames[]): SeasonLookup {
  * naming a season with no shipped name (or not stored yet), is kept as it is.
  */
 export function properDescription(description: string | null, lookup: SeasonLookup): string | null {
-  const match = description
-    ? /^(?:(.+?) )?Season ([\d\s,&]+?)( Elite)?$/.exec(description.trim())
-    : null;
+  const match = description ? SEASON_DESCRIPTION.exec(description.trim()) : null;
   if (!match) return description;
 
   const named = descriptionLabels(description!).map((label) => {
@@ -321,18 +327,4 @@ function overallSeason(label: string, lookup: SeasonLookup): number | undefined 
   const match = /^Season (\d+)$/.exec(label);
   const seasonId = match ? Number(match[1]) : undefined;
   return seasonId !== undefined && lookup.seasonIds.has(seasonId) ? seasonId : undefined;
-}
-
-function unique(pairs: readonly (readonly [string, number])[]): Map<string, number> {
-  const found = new Map<string, number>();
-  const clashing = new Set<string>();
-
-  for (const [key, seasonId] of pairs) {
-    const known = found.get(key);
-    if (known !== undefined && known !== seasonId) clashing.add(key);
-    found.set(key, seasonId);
-  }
-  for (const key of clashing) found.delete(key);
-
-  return found;
 }

@@ -6,6 +6,7 @@ import {
   CHARACTERS_COLLECTION,
   MPLUS_CHARACTERS_COLLECTION,
 } from '../database/collections.js';
+import { defaultMissingField } from '../database/default-missing-field.js';
 import { MongoService } from '../database/mongo.service.js';
 import type { CharacterDocument } from '../leaderboard/entities/character.entity.js';
 import {
@@ -81,13 +82,7 @@ export class AccountLinkRegistry implements OnModuleInit {
     // default, written once. The `accountId` indexes are partial (strings
     // only), so this reads the collection rather than an index range; on
     // every later boot it finds nothing to change.
-    let defaulted = 0;
-    for (const name of LINKED_COLLECTIONS) {
-      const result = await this.mongo
-        .collection(name)
-        .updateMany({ accountId: { $exists: false } }, { $set: { accountId: null } });
-      defaulted += result.modifiedCount;
-    }
+    const defaulted = await defaultMissingField(this.mongo, LINKED_COLLECTIONS, 'accountId', null);
 
     this.logger.log(
       `${this.byKey.size} characters linked to ${new Set([...this.byKey.values()].map((link) => link.accountId)).size} accounts` +

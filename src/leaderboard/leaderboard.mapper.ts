@@ -23,6 +23,30 @@ export interface CharacterBracketUpdate {
   stats: Omit<BracketStats, 'previousRating'>;
 }
 
+type LeaderboardEntry = PvpLeaderboard['entries'][number];
+
+/** Who a ladder entry is, as every document built from one records it. */
+export function entryCharacter(entry: LeaderboardEntry) {
+  return {
+    characterId: entry.character.id,
+    characterName: entry.character.name,
+    realmId: entry.character.realm.id,
+    realmSlug: entry.character.realm.slug,
+    faction: entry.faction?.type ?? null,
+  };
+}
+
+/** Where a ladder entry stands and its season's games, missing games read as 0. */
+export function entryStanding(entry: LeaderboardEntry) {
+  return {
+    rank: entry.rank,
+    rating: entry.rating,
+    played: entry.season_match_statistics?.played ?? 0,
+    won: entry.season_match_statistics?.won ?? 0,
+    lost: entry.season_match_statistics?.lost ?? 0,
+  };
+}
+
 /** Splits a Blizzard leaderboard payload into per-character bracket updates. */
 export function toCharacterBracketUpdates(
   leaderboard: PvpLeaderboard,
@@ -31,19 +55,8 @@ export function toCharacterBracketUpdates(
   return leaderboard.entries.map((entry) => ({
     seasonId,
     region,
-    characterId: entry.character.id,
-    characterName: entry.character.name,
-    realmId: entry.character.realm.id,
-    realmSlug: entry.character.realm.slug,
-    faction: entry.faction?.type ?? null,
+    ...entryCharacter(entry),
     bracket,
-    stats: {
-      rank: entry.rank,
-      rating: entry.rating,
-      played: entry.season_match_statistics?.played ?? 0,
-      won: entry.season_match_statistics?.won ?? 0,
-      lost: entry.season_match_statistics?.lost ?? 0,
-      fetchedAt,
-    },
+    stats: { ...entryStanding(entry), fetchedAt },
   }));
 }

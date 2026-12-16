@@ -1,17 +1,6 @@
 import type { StaticDungeon, StaticSeason } from '../raiderio/schemas/static-data.schema.js';
 import type { MplusDungeonDocument, MplusSeasonDocument } from './entities/mplus-season.entity.js';
-
-/** Parses a region-keyed timestamp map, dropping anything that is not a date. */
-function toDates(values: Record<string, string> | undefined): Record<string, Date> {
-  const dates: Record<string, Date> = {};
-
-  for (const [region, value] of Object.entries(values ?? {})) {
-    const at = Date.parse(value);
-    if (Number.isFinite(at)) dates[region] = new Date(at);
-  }
-
-  return dates;
-}
+import { toDates } from '../common/utils/dates.js';
 
 /**
  * The seasons worth cataloguing: main seasons only.
