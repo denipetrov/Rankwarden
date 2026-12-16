@@ -36,34 +36,33 @@ export class ArchiveRepository {
   }
 
   /**
-   * Season/region pairs that need no further work: archived in full, or known
-   * to be unfetchable. Both are skipped, for different reasons.
+   * The season/region pairs with a marker, in one read, as two sets:
+   *
+   * - `settled`: those that need no further work — archived in full, or known
+   *   to be unfetchable. Both are skipped, for different reasons.
+   * - `marked`: every pair with a marker at all, whatever it says. The
+   *   recovery probe is for seasons with no marker. A marker that names
+   *   outstanding brackets is an explicit record of what failed, and
+   *   re-deriving completeness from the data would overrule it — so the two
+   *   paths are kept apart by asking this first.
    */
-  async settledSeasons(): Promise<Set<string>> {
-    const done = await this.seasons
+  async seasonMarkers(): Promise<{ settled: Set<string>; marked: Set<string> }> {
+    const markers = await this.seasons
       .find(
-        { $or: [{ failedBrackets: { $size: 0 } }, { unarchivable: true }] },
-        { projection: { seasonId: 1, region: 1 } },
+        {},
+        { projection: { _id: 0, seasonId: 1, region: 1, failedBrackets: 1, unarchivable: 1 } },
       )
       .toArray();
 
-    return new Set(done.map((entry) => `${entry.seasonId}:${entry.region}`));
-  }
+    const settled = new Set<string>();
+    const marked = new Set<string>();
+    for (const marker of markers) {
+      const key = `${marker.seasonId}:${marker.region}`;
+      marked.add(key);
+      if (marker.failedBrackets?.length === 0 || marker.unarchivable === true) settled.add(key);
+    }
 
-  /**
-   * Season/region pairs that have a marker at all, whatever it says.
-   *
-   * The recovery probe is for seasons with no marker. A marker that names
-   * outstanding brackets is an explicit record of what failed, and re-deriving
-   * completeness from the data would overrule it — so the two paths are kept
-   * apart by asking this first.
-   */
-  async markedSeasons(): Promise<Set<string>> {
-    const marked = await this.seasons
-      .find({}, { projection: { seasonId: 1, region: 1 } })
-      .toArray();
-
-    return new Set(marked.map((entry) => `${entry.seasonId}:${entry.region}`));
+    return { settled, marked };
   }
 
   /**

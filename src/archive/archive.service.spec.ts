@@ -140,8 +140,12 @@ describe('ArchiveService', () => {
         {
           provide: ArchiveRepository,
           useValue: {
-            settledSeasons,
-            markedSeasons,
+            // One read in the repository; the two sets are kept apart here so
+            // each case can set just the one it is about.
+            seasonMarkers: async () => ({
+              settled: await settledSeasons(),
+              marked: await markedSeasons(),
+            }),
             insertEntries,
             recordSeason,
             countEntries,
@@ -164,6 +168,31 @@ describe('ArchiveService', () => {
   it('offers the newest finished season first', async () => {
     // 42 is still running, so 41 is the most recent history worth having.
     await expect(service.nextPending()).resolves.toEqual({ seasonId: 41, region: 'us' });
+  });
+
+  it("reads each region's season index once for as long as the caller keeps the map", async () => {
+    settledSeasons.mockResolvedValue(new Set(['41:us', '40:us']));
+    const indexes = new Map();
+
+    await expect(service.nextPending(new Set(), indexes)).resolves.toEqual({
+      seasonId: 41,
+      region: 'eu',
+    });
+    await expect(service.nextPending(new Set(['41:eu']), indexes)).resolves.toEqual({
+      seasonId: 40,
+      region: 'eu',
+    });
+
+    // us and eu, once each, across both calls.
+    expect(getSeasonIndex).toHaveBeenCalledTimes(2);
+    expect([...indexes.keys()]).toEqual(['us', 'eu']);
+  });
+
+  it('asks a region for its index only once every region before it has nothing left', async () => {
+    await service.nextPending();
+
+    expect(getSeasonIndex).toHaveBeenCalledTimes(1);
+    expect(getSeasonIndex).toHaveBeenCalledWith('us');
   });
 
   it('never offers the active season while it is still running', async () => {
@@ -218,8 +247,12 @@ describe('ArchiveService', () => {
         {
           provide: ArchiveRepository,
           useValue: {
-            settledSeasons,
-            markedSeasons,
+            // One read in the repository; the two sets are kept apart here so
+            // each case can set just the one it is about.
+            seasonMarkers: async () => ({
+              settled: await settledSeasons(),
+              marked: await markedSeasons(),
+            }),
             insertEntries,
             recordSeason,
             countEntries,

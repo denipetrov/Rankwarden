@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { isIngestableBracket, type Bracket, type Region } from '../blizzard/blizzard.constants.js';
 import { BlizzardApiError } from '../blizzard/http/blizzard-api.error.js';
 import { PvpApi } from '../blizzard/pvp.api.js';
+import type { PvpSeasonIndex } from '../blizzard/schemas/pvp-season.schema.js';
 import { IngestionCoordinator } from '../common/ingestion-coordinator.service.js';
 import { QuotaBudget, QuotaConsumer } from '../common/quota/quota-budget.service.js';
 import { mapWithConcurrency } from '../common/utils/concurrency.js';
@@ -96,15 +97,21 @@ export class ArchiveService {
    *
    * A season qualifies once it is no longer the active one — either an older
    * season, or the current one after Blizzard has stamped it with an end date.
+   *
+   * `seasonIndexes` keeps each region's season index for as long as the caller
+   * holds the map: the scheduler passes one per tick, so a tick that archives
+   * a dozen seasons asks Blizzard for each region's index once, not once per
+   * season. Regions are still walked one at a time, most wanted first, and a
+   * region is asked only when every region before it has nothing left.
    */
   async nextPending(
     skip: ReadonlySet<string> = new Set(),
+    seasonIndexes: Map<Region, PvpSeasonIndex> = new Map(),
   ): Promise<{ seasonId: number; region: Region } | null> {
-    const settled = await this.repository.settledSeasons();
-    const marked = await this.repository.markedSeasons();
+    const { settled, marked } = await this.repository.seasonMarkers();
 
     for (const region of this.regions) {
-      const seasonIds = await this.archivableSeasons(region);
+      const seasonIds = await this.archivableSeasons(region, seasonIndexes);
 
       for (const seasonId of seasonIds) {
         const key = `${seasonId}:${region}`;
@@ -233,8 +240,15 @@ export class ArchiveService {
   }
 
   /** Season ids that are finished, newest first so recent history lands soonest. */
-  private async archivableSeasons(region: Region): Promise<number[]> {
-    const index = await this.pvpApi.getSeasonIndex(region);
+  private async archivableSeasons(
+    region: Region,
+    seasonIndexes: Map<Region, PvpSeasonIndex>,
+  ): Promise<number[]> {
+    let index = seasonIndexes.get(region);
+    if (!index) {
+      index = await this.pvpApi.getSeasonIndex(region);
+      seasonIndexes.set(region, index);
+    }
     const current = index.current_season.id;
     // The active season is archived only once it has actually ended. Asked
     // about `current` by id: the index is read fresh, while the season record
