@@ -11,7 +11,6 @@ import {
   AGGREGATE_REGION,
   DEFAULT_RAID_RANKING_REGIONS,
   MAX_RUNS_PAGE,
-  MPLUS_SEASON_DUNGEONS,
   RAID_DIFFICULTIES,
   RAID_RANKING_MAX_PAGE_SIZE,
   RAID_RANKING_PAGE_SIZE,
@@ -993,24 +992,11 @@ const validatedEnvSchema = envSchema.superRefine((env, ctx) => {
     });
   }
 
-  // A pass that cannot finish inside its own interval means each pass is still
-  // running when the next is due, so the cadence in the configuration is not
-  // the cadence in reality. A pass reads every dungeon's board, and how many
-  // dungeons a season lists is not known until the catalogue is read, so this
-  // assumes the usual eight; the pass's own outlook judges the real count.
-  const pagesPerPass = env.RAIDERIO_MAX_PAGES * MPLUS_SEASON_DUNGEONS * env.RAIDERIO_REGIONS.length;
-  const passMs = (pagesPerPass / Math.max(1, bucketPerMinute)) * 60_000;
-
-  if (env.MPLUS_ENABLED && passMs > env.MPLUS_INTERVAL_MS) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['MPLUS_INTERVAL_MS'],
-      message:
-        `a pass is ${pagesPerPass} pages, which at ${env.RAIDERIO_REQUESTS_PER_SECOND}/second ` +
-        `takes about ${Math.round(passMs / 60_000)} minutes - longer than the ` +
-        `${Math.round(env.MPLUS_INTERVAL_MS / 60_000)} minute interval it is given`,
-    });
-  }
+  // Whether a Mythic+ pass fits inside MPLUS_INTERVAL_MS is not judged here: a
+  // pass reads one board per dungeon of the season, and how many dungeons that
+  // is comes from Raider.io's catalogue, which is not read until the service
+  // runs. The pass's own outlook judges it from the boards it actually planned,
+  // and readiness reports a pass that cannot keep its interval.
 });
 
 export type Env = z.infer<typeof envSchema>;

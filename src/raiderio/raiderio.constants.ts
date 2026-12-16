@@ -33,13 +33,6 @@ export function byRegionPriority(regions: readonly RaiderIoRegion[]): RaiderIoRe
 export const ALL_DUNGEONS = 'all';
 
 /**
- * How many dungeons a Mythic+ season lists: eight in every season of The War
- * Within and Midnight. Only for judging the configuration before the catalogue has
- * been read; the pass reads each season's own list.
- */
-export const MPLUS_SEASON_DUNGEONS = 8;
-
-/**
  * The aggregate pseudo-region. It is the union of the real ones, so ingesting
  * it alongside them would fetch every run twice and leave the runs with no
  * region of their own to be filtered by. Nothing reads it — the live pass and
