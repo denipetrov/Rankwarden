@@ -204,11 +204,17 @@ export class AccountLinkRegistry implements OnModuleInit {
 
     // The documents. Unlinked first: a renamed character's Blizzard id is in
     // both sets, and the link must be what stays.
-    const unlinked = await this.unlinkDocuments(
-      leaving.filter((link) => !listedIds.has(characterIdOf(link.region, link.characterId))),
-      leaving,
+    const unlinkById = leaving.filter(
+      (link) => !listedIds.has(characterIdOf(link.region, link.characterId)),
     );
-    const linked = await this.linkDocuments(accountId, [...listed.values()]);
+    const linking = [...listed.values()];
+    // Read once for both writes, and not at all when neither names an id.
+    const seasons =
+      unlinkById.length > 0 || linking.length > 0
+        ? ((await this.characters.distinct('seasonId')) as number[])
+        : [];
+    const unlinked = await this.unlinkDocuments(seasons, unlinkById, leaving);
+    const linked = await this.linkDocuments(seasons, accountId, linking);
 
     this.logger.log(
       `Account ${accountId}: ${listed.size} characters; linked ${linked.characters} PvP and ` +
@@ -220,12 +226,13 @@ export class AccountLinkRegistry implements OnModuleInit {
   }
 
   private async linkDocuments(
+    seasons: readonly number[],
     accountId: string,
     links: readonly AccountLinkDocument[],
   ): Promise<AccountDocumentCounts> {
     if (links.length === 0) return { characters: 0, mplusCharacters: 0 };
 
-    const characters = await this.characters.updateMany(await this.byIds(links), {
+    const characters = await this.characters.updateMany(this.byIds(seasons, links), {
       $set: { accountId },
     });
     const mplus = await this.mplusCharacters.updateMany(this.byNames(links), {
@@ -241,6 +248,7 @@ export class AccountLinkRegistry implements OnModuleInit {
    * link that left. Counts only documents that carried an account.
    */
   private async unlinkDocuments(
+    seasons: readonly number[],
     byId: readonly AccountLinkDocument[],
     byName: readonly AccountLinkDocument[],
   ): Promise<AccountDocumentCounts> {
@@ -250,7 +258,7 @@ export class AccountLinkRegistry implements OnModuleInit {
         ? 0
         : (
             await this.characters.updateMany(
-              { ...(await this.byIds(byId)), ...linked },
+              { ...this.byIds(seasons, byId), ...linked },
               { $set: { accountId: null } },
             )
           ).modifiedCount;
@@ -268,12 +276,15 @@ export class AccountLinkRegistry implements OnModuleInit {
   }
 
   /**
-   * `characters` documents of these Blizzard ids, every season. The seasons
-   * are named so the identity index (`seasonId, region, characterId`) answers
-   * it; read from that index's prefix, they cost nothing.
+   * `characters` documents of these Blizzard ids, in every season of
+   * `seasons` (the collection's distinct `seasonId`s). The seasons are named so
+   * the identity index (`seasonId, region, characterId`) answers it; read from
+   * that index's prefix, they cost next to nothing.
    */
-  private async byIds(links: readonly AccountLinkDocument[]): Promise<Filter<CharacterDocument>> {
-    const seasons = (await this.characters.distinct('seasonId')) as number[];
+  private byIds(
+    seasons: readonly number[],
+    links: readonly AccountLinkDocument[],
+  ): Filter<CharacterDocument> {
     const regions = new Map<string, number[]>();
     for (const link of links) {
       regions.set(link.region, [...(regions.get(link.region) ?? []), link.characterId]);
@@ -281,7 +292,7 @@ export class AccountLinkRegistry implements OnModuleInit {
 
     return {
       $or: [...regions].map(([region, ids]) => ({
-        seasonId: { $in: seasons },
+        seasonId: { $in: [...seasons] },
         region: region as CharacterDocument['region'],
         characterId: { $in: ids },
       })),
