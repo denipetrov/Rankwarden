@@ -56,6 +56,8 @@ export interface PvpSeasonAchievements {
 @Injectable()
 export class SeasonAchievementsService {
   private readonly pvp: TtlCache<number, PvpSeasonAchievements>;
+  /** PvP season labels read from the reward index alone; null is an answer too. */
+  private readonly labels: TtlCache<number, string | null>;
   private readonly mplus: TtlCache<string, SeasonAchievement[]>;
   private readonly looks: TtlCache<number, MountLook>;
 
@@ -66,6 +68,7 @@ export class SeasonAchievementsService {
   ) {
     const ttlMs = config.get('BLIZZARD_REFERENCE_CACHE_TTL_MS', { infer: true });
     this.pvp = new TtlCache(ttlMs);
+    this.labels = new TtlCache(ttlMs);
     this.mplus = new TtlCache(ttlMs);
     this.looks = new TtlCache(ttlMs);
   }
@@ -87,6 +90,7 @@ export class SeasonAchievementsService {
     try {
       const result = await this.readPvpSeason(region, titles, beforeRequest);
       this.pvp.set(seasonId, result);
+      this.labels.set(seasonId, result.label);
       return result;
     } catch (error) {
       throw new AchievementLookupError(error);
@@ -96,19 +100,23 @@ export class SeasonAchievementsService {
   /**
    * A PvP season's label, for a caller that has not read its reward index —
    * the Mythic+ side. Null when Blizzard serves no rewards for the season.
+   * Kept like the season's achievements, null included, so each Mythic+ season
+   * matched to it does not read the index again.
    */
   async pvpSeasonLabel(
     region: Region,
     seasonId: number,
     beforeRequest: () => Promise<void> = async () => {},
   ): Promise<string | null> {
-    const cached = this.pvp.get(seasonId);
-    if (cached) return cached.label;
+    const cached = this.labels.get(seasonId);
+    if (cached !== undefined) return cached;
 
     await beforeRequest();
     const rewards = await this.pvpApi.getSeasonRewards(region, seasonId);
+    const label = seasonLabelOf(rewards.map((reward) => reward.achievement.name));
+    this.labels.set(seasonId, label);
 
-    return seasonLabelOf(rewards.map((reward) => reward.achievement.name));
+    return label;
   }
 
   /**
