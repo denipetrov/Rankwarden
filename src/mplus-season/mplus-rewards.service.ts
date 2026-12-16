@@ -143,7 +143,9 @@ export class MplusRewardsService {
 
   /**
    * The PvP season whose start is nearest the Mythic+ season's, in the first
-   * Blizzard region the season has a start for, if within the tolerance.
+   * Blizzard region the season has a start for, if within the tolerance. Only
+   * the seasons from the newest down to the first that starts before the
+   * tolerance window are read.
    */
   private async pvpSeasonFor(
     season: MplusSeasonDocument,
@@ -154,8 +156,13 @@ export class MplusRewardsService {
 
     const index = await this.pvpApi.getSeasonIndex(region);
     let best: { seasonId: number; distance: number } | null = null;
+    // Newest first. Blizzard numbers its PvP seasons in the order they start,
+    // so once one starts before the window every season older than it does
+    // too, and the walk stops there: a current season costs a request or two,
+    // not one per season Blizzard has ever run.
+    const newestFirst = index.seasons.map(({ id }) => id).sort((a, b) => b - a);
 
-    for (const { id } of index.seasons) {
+    for (const id of newestFirst) {
       const key = `${region}:${id}`;
       if (this.refused.has(key)) continue;
 
@@ -169,6 +176,8 @@ export class MplusRewardsService {
         }
         throw error;
       }
+
+      if (startsAt.getTime() < start - this.toleranceMs) break;
 
       const distance = Math.abs(startsAt.getTime() - start);
       if (distance <= this.toleranceMs && (!best || distance < best.distance)) {

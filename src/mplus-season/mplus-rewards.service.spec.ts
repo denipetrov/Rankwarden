@@ -113,10 +113,21 @@ describe('MplusRewardsService', () => {
   });
 
   it('asks a refused PvP season only once per process', async () => {
-    await service.recordSeason(season('season-mn-2', '2026-08-18T15:00:00Z'));
-    await service.recordSeason(season('season-df-1', '2022-11-28T15:00:00Z'));
+    // A season older than every readable one walks down to the refused ones.
+    await service.recordSeason(season('season-7.3.0', '2017-08-29T15:00:00Z'));
+    await service.recordSeason(season('season-7.2.0', '2017-03-28T15:00:00Z'));
 
     expect(getSeason.mock.calls.filter(([, id]) => id === 26)).toHaveLength(1);
+  });
+
+  it('reads PvP seasons newest first, and stops at the first that starts before the window', async () => {
+    await service.recordSeason(season('season-mn-2', '2026-08-18T15:00:00Z'));
+    expect(getSeason.mock.calls.map(([, id]) => id)).toEqual([42, 34]);
+
+    getSeason.mockClear();
+    await service.recordSeason(season('season-df-1', '2022-11-28T15:00:00Z'));
+    // 42 starts after the window, 34 is the match, 29 starts before: stop.
+    expect(getSeason.mock.calls.map(([, id]) => id)).toEqual([42, 34, 29]);
   });
 
   it('never reads a settled season again', async () => {
