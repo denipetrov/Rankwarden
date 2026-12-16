@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from 'mongodb';
 
 import { IngestionCoordinator } from '../src/common/ingestion-coordinator.service.js';
@@ -7,6 +7,7 @@ import { RaiderIoBudget } from '../src/common/quota/raiderio-budget.service.js';
 import { MongoService } from '../src/database/mongo.service.js';
 import { MplusService } from '../src/mplus/mplus.service.js';
 import { MplusArchiveService } from '../src/mplus-archive/mplus-archive.service.js';
+import { MplusCatalogueRepository } from '../src/mplus-season/mplus-catalogue.repository.js';
 import { MplusCatalogueService } from '../src/mplus-season/mplus-catalogue.service.js';
 import { bootTestApp, type TestApp } from './support/app.js';
 import { getJson } from './support/http.js';
@@ -314,6 +315,17 @@ describe('Mythic+ archive', () => {
     expect(result!.pending).toBe(0);
     expect(result!.catalogue.refreshed, 'the catalogue is inside its TTL').toBe(false);
     expect(app.raiderIo.requests, 'not one request').toEqual([]);
+  });
+
+  it('reads the season catalogue once in a tick with nothing to archive', async () => {
+    const read = vi.spyOn(app.app.get(MplusCatalogueRepository), 'allSeasons');
+
+    try {
+      await archive.archiveBacklog();
+      expect(read).toHaveBeenCalledTimes(1);
+    } finally {
+      read.mockRestore();
+    }
   });
 
   it('keeps every archive marker through a catalogue refresh', async () => {

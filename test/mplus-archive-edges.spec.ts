@@ -4,6 +4,7 @@ import type { Db } from 'mongodb';
 import { MongoService } from '../src/database/mongo.service.js';
 import { MplusArchiveService } from '../src/mplus-archive/mplus-archive.service.js';
 import { MplusSpecRepresentationService } from '../src/mplus-representation/mplus-spec-representation.service.js';
+import { MplusCatalogueRepository } from '../src/mplus-season/mplus-catalogue.repository.js';
 import { MplusCatalogueService } from '../src/mplus-season/mplus-catalogue.service.js';
 import { MplusCutoffsService } from '../src/mplus-season/mplus-cutoffs.service.js';
 import { MplusSeasonTransitionService } from '../src/mplus-season/mplus-season-transition.service.js';
@@ -126,8 +127,13 @@ describe('Mythic+ archive edges', () => {
     await db
       .collection(MPLUS_SEASONS_COLLECTION)
       .updateOne({ slug: DROPPED }, { $unset: { 'cutoffs.us': '' } });
-    expect(await app.app.get(MplusSpecRepresentationService).recordLive([DROPPED])).toBe(0);
-    expect(await app.app.get(MplusCutoffsService).recordLive(new Map([['us', DROPPED]]))).toBe(0);
+    const catalogue = await app.app.get(MplusCatalogueRepository).allSeasons();
+    expect(await app.app.get(MplusSpecRepresentationService).recordLive([DROPPED], catalogue)).toBe(
+      0,
+    );
+    expect(
+      await app.app.get(MplusCutoffsService).recordLive(new Map([['us', DROPPED]]), catalogue),
+    ).toBe(0);
     expect(app.raiderIo.countMatching('season-cutoffs')).toBe(0);
     // ...and the archive's backfill reads the region it still owes.
     await tick();

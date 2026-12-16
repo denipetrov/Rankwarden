@@ -53,7 +53,7 @@ describe('S1 — cold start and first fill', () => {
   });
 
   describe('S1.1 — indexes exist on an empty database', () => {
-    it('creates exactly the eight indexes on characters', async () => {
+    it('creates exactly the nine indexes on characters', async () => {
       await expectIndexInventory(db);
     });
 

@@ -82,8 +82,10 @@ describe('toSeasonCutoffs', () => {
     expect(cutoffs.keystones).not.toHaveProperty('keystoneLegend');
   });
 
-  it('keeps the top 0.1% and 1% cutoffs, and nothing else from the payload', () => {
-    expect(Object.keys(cutoffs.quantiles)).toEqual(['p999', 'p990']);
+  it('keeps every percentile the payload serves, highest first, and nothing else from it', () => {
+    expect(Object.keys(cutoffs.quantiles)).toEqual(['p999', 'p990', 'p900']);
+    expect(cutoffs).not.toHaveProperty('graphData');
+    expect(cutoffs.keystones).not.toHaveProperty('allTimed20');
     expect(cutoffs.quantiles.p999?.score, 'a percentile has no fixed score').toBeNull();
   });
 
@@ -122,16 +124,61 @@ describe('toSeasonCutoffs', () => {
     // The same "no such title" in a different shape: an entry with a score and
     // no faction at all.
     const empty = toSeasonCutoffs(
-      { ...payload.cutoffs, keystoneHero: { score: 2500, all: null, horde: null, alliance: null } },
+      {
+        ...payload.cutoffs,
+        tiers: {
+          ...payload.cutoffs.tiers,
+          keystoneHero: { score: 2500, all: null, horde: null, alliance: null },
+        },
+      },
       fetchedAt,
     );
 
     expect(empty.keystones).not.toHaveProperty('keystoneHero');
   });
 
+  it('stores a title tier no build has heard of, in score order, without a code change', () => {
+    const later = seasonCutoffsSchema.parse({
+      cutoffs: {
+        ...payload.cutoffs.tiers,
+        keystoneAscendant: { score: 4200, all: { quantile: 0.99, quantileMinValue: 4199.5 } },
+        p995: { all: { quantile: 0.995, quantileMinValue: 3700 } },
+      },
+    });
+    const stored = toSeasonCutoffs(later.cutoffs, fetchedAt);
+
+    expect(Object.keys(stored.keystones)).toEqual([
+      'keystoneExplorer',
+      'keystoneConqueror',
+      'keystoneMaster',
+      'keystoneHero',
+      'keystoneAscendant',
+    ]);
+    expect(stored.keystones.keystoneAscendant?.all?.minScore).toBe(4199.5);
+    expect(Object.keys(stored.quantiles)).toEqual(['p995']);
+  });
+
+  it('refuses a payload whose tier or percentile is not shaped like a cutoff', () => {
+    for (const cutoffs of [{ keystoneHero: { score: 'high' } }, { p999: [1, 2] }]) {
+      expect(seasonCutoffsSchema.safeParse({ cutoffs }).success, JSON.stringify(cutoffs)).toBe(
+        false,
+      );
+    }
+    // Other keys may be anything: they are not cutoffs.
+    expect(
+      seasonCutoffsSchema.safeParse({ cutoffs: { allTimed20: 5, isRemappedSeason: true } }).success,
+    ).toBe(true);
+  });
+
   it('keeps a faction reported without figures as null', () => {
     const partial = toSeasonCutoffs(
-      { ...payload.cutoffs, p990: { all: { quantile: 0.99, quantileMinValue: 3425.36 } } },
+      {
+        ...payload.cutoffs,
+        quantiles: {
+          ...payload.cutoffs.quantiles,
+          p990: { all: { quantile: 0.99, quantileMinValue: 3425.36 } },
+        },
+      },
       fetchedAt,
     );
 

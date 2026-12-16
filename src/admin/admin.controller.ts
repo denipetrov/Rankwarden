@@ -14,6 +14,9 @@ import { MplusSeasonTransitionService } from '../mplus-season/mplus-season-trans
 import { MplusSeasonService } from '../mplus-season/mplus-season.service.js';
 import { MplusService } from '../mplus/mplus.service.js';
 import { ProfileEnrichmentService } from '../profile/profile-enrichment.service.js';
+import { GearService } from '../gear/gear.service.js';
+import { RaidRewardsService } from '../raid-rewards/raid-rewards.service.js';
+import { NewsService } from '../news/news.service.js';
 import { RaidCatalogueService } from '../raid/raid-catalogue.service.js';
 import { RaidRankingsService } from '../raid/raid-rankings.service.js';
 import { SpecRepresentationService } from '../representation/spec-representation.service.js';
@@ -53,6 +56,9 @@ export class AdminController implements OnModuleInit {
     private readonly mplusTransitions: MplusSeasonTransitionService,
     private readonly raidCatalogue: RaidCatalogueService,
     private readonly raidRankings: RaidRankingsService,
+    private readonly news: NewsService,
+    private readonly gear: GearService,
+    private readonly raidRewards: RaidRewardsService,
   ) {
     this.enabled = config.get('NODE_ENV', { infer: true }) !== 'production';
     this.regions = config.get('BLIZZARD_REGIONS', { infer: true });
@@ -173,6 +179,30 @@ export class AdminController implements OnModuleInit {
     this.guard();
 
     return withRunId(RunKind.MplusSeason, () => this.mplusCatalogue.refresh());
+  }
+
+  /** Reads the forum news now, as a scheduled run would. */
+  @Post(RunKind.News)
+  async newsRefresh() {
+    this.guard();
+
+    return withRunId(RunKind.News, () => this.news.refresh());
+  }
+
+  /** Reads Blizzard's Gladiator and Elite sets now, as the daily run would. */
+  @Post(RunKind.Gear)
+  async gearRefresh() {
+    this.guard();
+
+    return withRunId(RunKind.Gear, () => this.gear.refresh());
+  }
+
+  /** Reads every raid's rewards still to settle now, as the daily run would. */
+  @Post(RunKind.RaidRewards)
+  async raidRewardsRefresh() {
+    this.guard();
+
+    return withRunId(RunKind.RaidRewards, () => this.raidRewards.refresh());
   }
 
   /** Re-reads the raid catalogue now, ignoring its TTL. */

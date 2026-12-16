@@ -347,3 +347,31 @@ export class MplusCharacterAccumulator {
     return documents;
   }
 }
+
+/**
+ * Folds one page's rankings into what a board read keeps: a run document each,
+ * each character into the accumulator, and each affix not seen yet. Shared by
+ * the live pass and the archive, which read boards the same way and differ
+ * only in where a page's end and failures go.
+ */
+export function foldRankings(
+  rankings: readonly MythicPlusRanking[],
+  region: RaiderIoRegion,
+  at: Date,
+  into: {
+    runs: MplusRunDocument[];
+    affixes: Map<number, MplusAffixDocument>;
+    accumulator: MplusCharacterAccumulator;
+  },
+): void {
+  for (const ranking of rankings) {
+    into.runs.push(toRunDocument(ranking, region, at));
+    into.accumulator.add(ranking, at);
+
+    for (const modifier of ranking.run.weekly_modifiers) {
+      if (!into.affixes.has(modifier.id)) {
+        into.affixes.set(modifier.id, toAffixDocument(modifier, at));
+      }
+    }
+  }
+}

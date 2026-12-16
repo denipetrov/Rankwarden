@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import type { Region } from '../blizzard/blizzard.constants.js';
 import { MongoService } from '../database/mongo.service.js';
+import type { SeasonAchievement } from '../rewards/season-achievement.entity.js';
 import type { SeasonReward } from '../rewards/season-reward.entity.js';
 import {
   type SeasonStateDocument,
@@ -29,15 +30,21 @@ export class SeasonStateRepository {
   /**
    * Records what was observed of a region's season. The rewards are not part of
    * it and are left as they are — unless the season itself changed, when the
-   * old season's rewards are removed first: they describe a ladder that no
-   * longer exists, and showing them under the new season would be wrong.
+   * old season's rewards and expansion are removed first: they describe a
+   * season that is no longer running, and showing them under the new one would
+   * be wrong. The new season's expansion follows after the next sweep.
    */
-  async save(state: Omit<SeasonStateDocument, 'rewards' | 'rewardsFetchedAt'>): Promise<void> {
+  async save(
+    state: Omit<
+      SeasonStateDocument,
+      'rewards' | 'rewardsFetchedAt' | 'achievements' | 'expansionId'
+    >,
+  ): Promise<void> {
     const { region, ...rest } = state;
 
     await this.state.updateOne(
       { region, seasonId: { $ne: rest.seasonId } },
-      { $unset: { rewards: '', rewardsFetchedAt: '' } },
+      { $unset: { rewards: '', rewardsFetchedAt: '', achievements: '', expansionId: '' } },
     );
     await this.state.updateOne(
       { region },
@@ -55,11 +62,18 @@ export class SeasonStateRepository {
     region: Region,
     seasonId: number,
     rewards: readonly SeasonReward[],
+    achievements: readonly SeasonAchievement[],
     fetchedAt: Date,
   ): Promise<boolean> {
     const result = await this.state.updateOne(
       { region, seasonId },
-      { $set: { rewards: [...rewards], rewardsFetchedAt: fetchedAt } },
+      {
+        $set: {
+          rewards: [...rewards],
+          achievements: [...achievements],
+          rewardsFetchedAt: fetchedAt,
+        },
+      },
     );
 
     return result.matchedCount > 0;

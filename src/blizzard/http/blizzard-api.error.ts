@@ -43,3 +43,33 @@ export class BlizzardEmptyResponseError extends Error {
     this.name = 'BlizzardEmptyResponseError';
   }
 }
+
+/**
+ * Statuses that mean Blizzard will not serve a season, as opposed to failing to
+ * right now. Seasons 22–26 answer 403 and 20–21 answer 404, for the ladders and
+ * the rewards alike, and have for as long as this service has asked.
+ */
+const REFUSED = new Set([403, 404]);
+
+/**
+ * Whether an error is Blizzard refusing a season for good, so it is recorded
+ * once and never asked for again. Shared by the ladder archive and both kinds
+ * of season rewards, which must not disagree about what "for good" means.
+ */
+export function isRefusedSeason(error: unknown): error is BlizzardApiError {
+  return error instanceof BlizzardApiError && REFUSED.has(error.statusCode);
+}
+
+/**
+ * The result of `read`, or null when Blizzard answers 404: for static and
+ * profile data, a 404 is an id or character it does not know, not a failure.
+ * Anything else — another status, a payload that does not parse — is thrown.
+ */
+export async function orNullIfNotFound<T>(read: () => Promise<T>): Promise<T | null> {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof BlizzardApiError && error.isNotFound) return null;
+    throw error;
+  }
+}

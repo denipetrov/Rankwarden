@@ -16,12 +16,17 @@ database directly, and can push corrections back through two sync endpoints.
 | PvP characters | Blizzard  | Race, class, spec, hero talents and talent builds, guild, title, item level                            | Specs daily, rest weekly |
 | Spec popularity | computed | Which specs and hero talents are played above 1500, 1800, 2100, 2300 and 2700 rating                 | Once a day            |
 | Title cutoffs  | Blizzard  | The rating each title currently requires, per ladder, for the season being played                    | Every hour            |
-| PvP history    | Blizzard  | Final standings of every finished season (from season 27), and the rating each title required        | Once per season       |
+| PvP history    | Blizzard  | Final standings of every finished season (from season 27), and the rating each title required; every season's `expansionId` for grouping | Once per season       |
+| Season titles and mounts | Blizzard | Every PvP and Mythic+ season's achievements that award a title or mount, read from Blizzard's achievement data; PvP seasons 1–26, which Blizzard does not cover, ship with the service | With the title cutoffs |
+| PvP Gladiator sets | Blizzard | Every season's rated armor ("Ensemble: Cruel Gladiator's Satin Armor", `gladiator-set`) and its Elite look (`elite-set`), its weapons ("Arsenal: Crimson Gladiator's Weapons", `gladiator-weapons`, `elite-weapons`) and its tabard ("Galactic Gladiator's Tabard", `gladiator-tabard`), with classes, faction, a `label` (the season's prefix, "Notorious") and every season each was earned in, in `gear`: read from the set's prefix, Blizzard's description ("Legion Season 5, 6, & 7 Elite"; the older seasons named by expansion, "Mists of Pandaria Season 2") and its Use text ("… the Gladiator's and Merciless Gladiator's weapons sets") | Once a day |
+| Vicious mounts | Blizzard | Each PvP season's Alliance and Horde Vicious mount, with model, image and item id (for Wowhead), in `mounts`. Finished seasons (26–41) ship with the service; a pair Blizzard adds later is placed by its id, next to the last season's | After every sweep |
+| Raid rewards | Blizzard | What each raid awards, in `raids.rewards`: its titles and other achievement rewards ("Mythic: Ula'tek" → *Venom's End*), its Ahead of the Curve and Cutting Edge achievements, and the mounts its bosses drop, with model and image. Each raid is found in Blizzard's Adventure Guide by name; a re-release takes its original's rewards | Once a day, until the raid ends |
 | Mythic+        | Raider.io | The top ~20,000 runs per region (us, eu, kr, tw, cn), the characters in them, dungeons, affixes        | Every 6 hours         |
 | Mythic+ extras | Raider.io | Season catalogue, title cutoffs (Keystone Master and up, top 0.1% and 1%), spec usage per dungeon      | With each pass        |
 | Mythic+ history | Raider.io | The top 2,000 runs per region of every finished season since Legion                                  | Once per season       |
 | Raids          | Raider.io | Every raid since Legion with its bosses, and the top 100 guilds per raid, region and difficulty        | Hourly while open     |
 | Raid bosses    | Raider.io | Every boss of every raid (`bosses`), and the first 50 guilds to kill each, per region and difficulty | Hourly while open     |
+| News           | Blizzard forums | The latest 500 Blizzard posts from the Blue Tracker (title, link, author, category, date), not their text | Every 3 hours, when nothing else runs |
 
 When a new season starts, the previous one is removed from the live collections, region by
 region, but only after it has been archived. During the gap between two seasons the
@@ -101,7 +106,7 @@ an address change upstream can be fixed without a new release. Production values
 
 ## The data
 
-All data lives in one MongoDB database, `rankwarden`, in 27 collections:
+All data lives in one MongoDB database, `rankwarden`, in 30 collections:
 
 | Group             | Collections                                                                                   |
 | ----------------- | --------------------------------------------------------------------------------------------- |
@@ -111,7 +116,9 @@ All data lives in one MongoDB database, `rankwarden`, in 27 collections:
 | Mythic+, seasons  | `mplus_seasons`, `mplus_dungeons`, `mplus_season_state`, `mplus_season_transitions`           |
 | Mythic+, history  | `mplus_archive_runs`, `mplus_archive_characters`                                              |
 | Raids             | `raids`, `guilds`, `bosses`                                                                    |
-| Internal          | `quota_windows`, `hidden_entries`                                                             |
+| News              | `forum_posts`                                                                                 |
+| Mounts and gear   | `mounts`, `gear`                                                                              |
+| Internal          | `quota_windows`, `hidden_entries`, `account_links`                                            |
 
 A few things to know before reading it:
 
@@ -136,6 +143,13 @@ A few things to know before reading it:
   `hidden` (indexed): `false` unless the player or guild was hidden through `POST /hidden`.
   A hidden player stays hidden in later seasons too. Filter on `{ hidden: false }`. The
   `*_ratings` rows do not carry it: check the character before showing a row.
+- **Group a player's characters with `accountId`.** `characters` and `mplus_characters` carry
+  it (indexed): an opaque id Soulseeker sends through `POST /accounts/characters` after a
+  Battle.net login, or `null`. `find({ accountId, seasonId })` lists one player's characters.
+  Never show it for a hidden character, nor list a hidden character among a player's others.
+- **News is a listing, newest first by `id`.** `forum_posts` holds the latest 500 Blue
+  Tracker posts; `url` is relative to `https://us.forums.blizzard.com/en/wow`. Fetch a
+  post's text from the forum when it is opened (`/posts/<id>.json`).
 
 The field-by-field description of every collection is in [`SKILLS.md`](SKILLS.md) §5.
 
@@ -155,6 +169,7 @@ The service listens on port 3000. None of the endpoints are public in production
 | `POST /characters/sync`           | Replace a tracked PvP character's ladders and profile                               |
 | `POST /mplus/characters/sync`     | Merge runs and profile into a tracked Mythic+ character                             |
 | `POST /hidden`                    | Hide or show a player (PvP and Mythic+, by region, realm and name) or a guild (by id) |
+| `POST /accounts/characters`       | Replace the characters linked to one player account (sent by Soulseeker after a login) |
 | `POST /admin/<job>`               | Run one cycle of a job now. Development only: every admin route answers 404 in production |
 
 The sync endpoints never create characters, and answer 409 while the job that owns those
@@ -222,6 +237,7 @@ src/
   mplus-archive/,
   mplus-representation/    Mythic+ runs, seasons, history and spec usage
   raid/                    raid catalogue, rankings and guilds
+  raid-rewards/            each raid's titles, feats and boss mounts, from Blizzard
   sync/, health/, admin/   HTTP endpoints
 test/                      integration tests and the fake upstreams
 scripts/                   database report and live verification tools

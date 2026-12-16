@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MongoBulkWriteError } from 'mongodb';
 
 import { CharacterRepository } from './character.repository.js';
+import type { AccountLinkRegistry } from '../account-link/account-link.registry.js';
 import type { HiddenRegistry } from '../hidden/hidden.registry.js';
 import type { MongoService } from '../database/mongo.service.js';
 import type { CharacterBracketUpdate } from './leaderboard.mapper.js';
@@ -51,6 +52,7 @@ describe('CharacterRepository — upsert races on identity', () => {
     return new CharacterRepository(
       { collection: () => collection } as unknown as MongoService,
       { isCharacterHidden: () => false } as unknown as HiddenRegistry,
+      { accountOfCharacter: () => null } as unknown as AccountLinkRegistry,
     );
   };
 

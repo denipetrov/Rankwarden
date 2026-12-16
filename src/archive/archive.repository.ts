@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import type { AnyBulkWriteOperation } from 'mongodb';
+import { type AnyBulkWriteOperation, MongoBulkWriteError } from 'mongodb';
 
 import type { Bracket, Region } from '../blizzard/blizzard.constants.js';
 import { MongoService } from '../database/mongo.service.js';
+import type { SeasonAchievement } from '../rewards/season-achievement.entity.js';
 import {
   type ArchiveBracketDocument,
   type ArchiveEntryDocument,
@@ -16,6 +17,7 @@ import {
 } from '../database/collections.js';
 
 const BULK_CHUNK_SIZE = 1_000;
+const DUPLICATE_KEY = 11000;
 
 @Injectable()
 export class ArchiveRepository {
@@ -34,34 +36,33 @@ export class ArchiveRepository {
   }
 
   /**
-   * Season/region pairs that need no further work: archived in full, or known
-   * to be unfetchable. Both are skipped, for different reasons.
+   * The season/region pairs with a marker, in one read, as two sets:
+   *
+   * - `settled`: those that need no further work — archived in full, or known
+   *   to be unfetchable. Both are skipped, for different reasons.
+   * - `marked`: every pair with a marker at all, whatever it says. The
+   *   recovery probe is for seasons with no marker. A marker that names
+   *   outstanding brackets is an explicit record of what failed, and
+   *   re-deriving completeness from the data would overrule it — so the two
+   *   paths are kept apart by asking this first.
    */
-  async settledSeasons(): Promise<Set<string>> {
-    const done = await this.seasons
+  async seasonMarkers(): Promise<{ settled: Set<string>; marked: Set<string> }> {
+    const markers = await this.seasons
       .find(
-        { $or: [{ failedBrackets: { $size: 0 } }, { unarchivable: true }] },
-        { projection: { seasonId: 1, region: 1 } },
+        {},
+        { projection: { _id: 0, seasonId: 1, region: 1, failedBrackets: 1, unarchivable: 1 } },
       )
       .toArray();
 
-    return new Set(done.map((entry) => `${entry.seasonId}:${entry.region}`));
-  }
+    const settled = new Set<string>();
+    const marked = new Set<string>();
+    for (const marker of markers) {
+      const key = `${marker.seasonId}:${marker.region}`;
+      marked.add(key);
+      if (marker.failedBrackets?.length === 0 || marker.unarchivable === true) settled.add(key);
+    }
 
-  /**
-   * Season/region pairs that have a marker at all, whatever it says.
-   *
-   * The recovery probe is for seasons with no marker. A marker that names
-   * outstanding brackets is an explicit record of what failed, and re-deriving
-   * completeness from the data would overrule it — so the two paths are kept
-   * apart by asking this first.
-   */
-  async markedSeasons(): Promise<Set<string>> {
-    const marked = await this.seasons
-      .find({}, { projection: { seasonId: 1, region: 1 } })
-      .toArray();
-
-    return new Set(marked.map((entry) => `${entry.seasonId}:${entry.region}`));
+    return { settled, marked };
   }
 
   /**
@@ -173,7 +174,8 @@ export class ArchiveRepository {
    * serve is not in the archive at all, and one still missing brackets gets
    * its rewards once those land — asking for either would spend a request on a
    * season with nothing to attach the cutoffs to. A season whose rewards were
-   * refused outright is not asked again.
+   * refused outright is not asked again. A season whose rewards were read
+   * before achievements were kept is read once more, for its achievements.
    */
   async seasonsAwaitingRewards(
     regions: readonly Region[],
@@ -184,8 +186,8 @@ export class ArchiveRepository {
           region: { $in: [...regions] },
           failedBrackets: { $size: 0 },
           unarchivable: { $ne: true },
-          rewardsFetchedAt: { $exists: false },
           rewardsFailed: { $exists: false },
+          $or: [{ rewardsFetchedAt: { $exists: false } }, { achievements: { $exists: false } }],
         },
         { projection: { _id: 0, seasonId: 1, region: 1 } },
       )
@@ -198,12 +200,73 @@ export class ArchiveRepository {
     seasonId: number,
     region: Region,
     rewards: readonly ArchiveSeasonReward[],
+    achievements: readonly SeasonAchievement[],
     fetchedAt: Date,
   ): Promise<void> {
     await this.seasons.updateOne(
       { seasonId, region },
-      { $set: { rewards: [...rewards], rewardsFetchedAt: fetchedAt } },
+      {
+        $set: {
+          rewards: [...rewards],
+          achievements: [...achievements],
+          achievementsSource: 'live',
+          rewardsFetchedAt: fetchedAt,
+        },
+      },
     );
+  }
+
+  /**
+   * Writes the achievements of seasons Blizzard does not cover, in every given
+   * region, marked `static`. A season with no marker yet gets one that says
+   * Blizzard will never serve it — which is true of every such season. A season
+   * whose achievements Blizzard did serve is left alone. Returns how many
+   * documents changed.
+   */
+  async recordStaticAchievements(
+    seasons: readonly { seasonId: number; achievements: readonly SeasonAchievement[] }[],
+    regions: readonly Region[],
+  ): Promise<number> {
+    const operations = seasons.flatMap((season) =>
+      regions.map<AnyBulkWriteOperation<ArchiveSeasonDocument>>((region) => ({
+        updateOne: {
+          filter: {
+            seasonId: season.seasonId,
+            region,
+            achievementsSource: { $ne: 'live' },
+          },
+          update: {
+            $set: { achievements: [...season.achievements], achievementsSource: 'static' },
+            $setOnInsert: {
+              startsAt: null,
+              endsAt: null,
+              brackets: 0,
+              entries: 0,
+              failedBrackets: [],
+              archivedAt: new Date(),
+              unarchivable: true,
+              lastError: 'Blizzard does not serve this season',
+            },
+          },
+          upsert: true,
+        },
+      })),
+    );
+    if (operations.length === 0) return 0;
+
+    try {
+      const result = await this.seasons.bulkWrite(operations, { ordered: false });
+
+      return result.upsertedCount + result.modifiedCount;
+    } catch (error) {
+      // A season Blizzard did serve fails the filter, so its upsert collides
+      // with the marker it has: that is the "left alone" case, not a failure.
+      if (!(error instanceof MongoBulkWriteError)) throw error;
+      const errors = Array.isArray(error.writeErrors) ? error.writeErrors : [error.writeErrors];
+      if (errors.some((writeError) => writeError.code !== DUPLICATE_KEY)) throw error;
+
+      return error.result.upsertedCount + error.result.modifiedCount;
+    }
   }
 
   /** Records that Blizzard refused a season's rewards, so it is not asked again. */

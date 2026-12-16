@@ -5,6 +5,7 @@ import { IngestionCoordinator } from '../common/ingestion-coordinator.service.js
 import { RaiderIoBudget } from '../common/quota/raiderio-budget.service.js';
 import { validateEnv, type Env } from '../config/env.schema.js';
 import type { MplusSpecRepresentationService } from '../mplus-representation/mplus-spec-representation.service.js';
+import type { MplusRewardsService } from '../mplus-season/mplus-rewards.service.js';
 import type { MplusCutoffsService } from '../mplus-season/mplus-cutoffs.service.js';
 import type { MplusSeasonService } from '../mplus-season/mplus-season.service.js';
 import type { MythicPlusApi } from '../raiderio/mythic-plus.api.js';
@@ -39,6 +40,7 @@ const passWith = (env: Env, coordinator = new IngestionCoordinator()) => {
     {
       ensureCatalogue: vi.fn(async () => undefined),
       observe: vi.fn(async () => regions),
+      allSeasons: vi.fn(async () => []),
       dungeonSlugs: vi.fn(async () => Array.from({ length: 8 }, (_unused, i) => `dungeon-${i}`)),
     } as unknown as MplusSeasonService,
     {
@@ -53,6 +55,7 @@ const passWith = (env: Env, coordinator = new IngestionCoordinator()) => {
     budget,
     { recordLive: vi.fn(async () => 0) } as unknown as MplusSpecRepresentationService,
     { recordLive: vi.fn(async () => 0) } as unknown as MplusCutoffsService,
+    { recordLive: vi.fn(async () => 0) } as unknown as MplusRewardsService,
   );
 
   return { service, budget, coordinator, getRunsPage };

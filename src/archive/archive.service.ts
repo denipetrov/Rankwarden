@@ -2,8 +2,9 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { isIngestableBracket, type Bracket, type Region } from '../blizzard/blizzard.constants.js';
-import { BlizzardApiError } from '../blizzard/http/blizzard-api.error.js';
+import { isRefusedSeason } from '../blizzard/http/blizzard-api.error.js';
 import { PvpApi } from '../blizzard/pvp.api.js';
+import type { PvpSeasonIndex } from '../blizzard/schemas/pvp-season.schema.js';
 import { IngestionCoordinator } from '../common/ingestion-coordinator.service.js';
 import { QuotaBudget, QuotaConsumer } from '../common/quota/quota-budget.service.js';
 import { mapWithConcurrency } from '../common/utils/concurrency.js';
@@ -14,6 +15,7 @@ import {
   SeasonRewardsService,
   type FetchedSeasonRewards,
 } from '../rewards/season-rewards.service.js';
+import { entryCharacter, entryStanding } from '../leaderboard/leaderboard.mapper.js';
 import { SeasonService } from '../season/season.service.js';
 import { ArchiveRepository } from './archive.repository.js';
 import type { ArchiveEntryDocument } from './entities/archive.entity.js';
@@ -34,22 +36,6 @@ export interface ArchiveRewardsResult {
   failed: number;
   /** Not fetched this time, and asked again on the next pass. */
   pending: number;
-}
-
-/**
- * Statuses that mean Blizzard will not serve a season, as opposed to failing to
- * right now. Seasons 22–26 answer 403 and 20–21 answer 404, for the ladders and
- * the rewards alike, and have for as long as this service has asked.
- */
-const REFUSED = new Set([403, 404]);
-
-/**
- * Whether an error is Blizzard refusing a season for good, so it is recorded
- * once and never asked for again. Shared by the ladder archive and the rewards,
- * which must not disagree about what "for good" means.
- */
-export function isRefusedSeason(error: unknown): error is BlizzardApiError {
-  return error instanceof BlizzardApiError && REFUSED.has(error.statusCode);
 }
 
 /**
@@ -96,15 +82,21 @@ export class ArchiveService {
    *
    * A season qualifies once it is no longer the active one — either an older
    * season, or the current one after Blizzard has stamped it with an end date.
+   *
+   * `seasonIndexes` keeps each region's season index for as long as the caller
+   * holds the map: the scheduler passes one per tick, so a tick that archives
+   * a dozen seasons asks Blizzard for each region's index once, not once per
+   * season. Regions are still walked one at a time, most wanted first, and a
+   * region is asked only when every region before it has nothing left.
    */
   async nextPending(
     skip: ReadonlySet<string> = new Set(),
+    seasonIndexes: Map<Region, PvpSeasonIndex> = new Map(),
   ): Promise<{ seasonId: number; region: Region } | null> {
-    const settled = await this.repository.settledSeasons();
-    const marked = await this.repository.markedSeasons();
+    const { settled, marked } = await this.repository.seasonMarkers();
 
     for (const region of this.regions) {
-      const seasonIds = await this.archivableSeasons(region);
+      const seasonIds = await this.archivableSeasons(region, seasonIndexes);
 
       for (const seasonId of seasonIds) {
         const key = `${seasonId}:${region}`;
@@ -143,27 +135,19 @@ export class ArchiveService {
    * an empty ladder stores nothing and would otherwise read as never fetched.
    */
   private async adoptStoredSeason(seasonId: number, region: Region): Promise<boolean> {
-    const stored = await this.repository.summariseStored(seasonId, region);
-    const covered = await this.coveredBrackets(seasonId, region, stored.brackets);
+    const { stored, covered } = await this.storedCoverage(seasonId, region);
     if (covered.length === 0) return false;
 
     const expected = await this.publishedBrackets(region, seasonId);
     const missing = expected.filter((bracket) => !covered.includes(bracket));
-    const season = await this.seasonMetadata(region, seasonId);
 
     // The rewards lived on the marker that was lost, so they go with it. The
     // recovered marker has none, which is exactly what puts the season back in
     // the rewards pass.
-    await this.repository.recordSeason({
-      seasonId,
-      region,
-      name: season?.name,
-      startsAt: season?.startsAt ?? null,
-      endsAt: season?.endsAt ?? null,
+    await this.recordMarker(seasonId, region, {
       brackets: covered.length,
       entries: stored.entries,
       failedBrackets: missing,
-      archivedAt: new Date(),
     });
 
     if (missing.length > 0) {
@@ -184,7 +168,8 @@ export class ArchiveService {
   }
 
   /**
-   * The brackets a season can be shown to have covered.
+   * What is stored of a season, and the brackets it can be shown to have
+   * covered.
    *
    * Prefers the durable fetch record, which counts a ladder nobody qualified
    * for — those store no rows and would otherwise look identical to a ladder
@@ -196,14 +181,38 @@ export class ArchiveService {
    * is strictly better than treating already-archived history as missing and
    * re-fetching all of it.
    */
-  private async coveredBrackets(
+  private async storedCoverage(
     seasonId: number,
     region: Region,
-    storedBrackets: readonly Bracket[],
-  ): Promise<Bracket[]> {
+  ): Promise<{ stored: { brackets: Bracket[]; entries: number }; covered: Bracket[] }> {
+    const stored = await this.repository.summariseStored(seasonId, region);
     const fetched = await this.repository.fetchedBrackets(seasonId, region);
+    const covered =
+      fetched.length > 0 ? [...new Set([...fetched, ...stored.brackets])] : [...stored.brackets];
 
-    return fetched.length > 0 ? [...new Set([...fetched, ...storedBrackets])] : [...storedBrackets];
+    return { stored, covered };
+  }
+
+  /**
+   * Writes a season's marker, with the season's name and dates as Blizzard
+   * describes them (none when it will not).
+   */
+  private async recordMarker(
+    seasonId: number,
+    region: Region,
+    counts: { brackets: number; entries: number; failedBrackets: Bracket[] },
+  ): Promise<void> {
+    const season = await this.seasonMetadata(region, seasonId);
+
+    await this.repository.recordSeason({
+      seasonId,
+      region,
+      name: season?.name,
+      startsAt: season?.startsAt ?? null,
+      endsAt: season?.endsAt ?? null,
+      ...counts,
+      archivedAt: new Date(),
+    });
   }
 
   /**
@@ -233,8 +242,15 @@ export class ArchiveService {
   }
 
   /** Season ids that are finished, newest first so recent history lands soonest. */
-  private async archivableSeasons(region: Region): Promise<number[]> {
-    const index = await this.pvpApi.getSeasonIndex(region);
+  private async archivableSeasons(
+    region: Region,
+    seasonIndexes: Map<Region, PvpSeasonIndex>,
+  ): Promise<number[]> {
+    let index = seasonIndexes.get(region);
+    if (!index) {
+      index = await this.pvpApi.getSeasonIndex(region);
+      seasonIndexes.set(region, index);
+    }
     const current = index.current_season.id;
     // The active season is archived only once it has actually ended. Asked
     // about `current` by id: the index is read fresh, while the season record
@@ -264,10 +280,9 @@ export class ArchiveService {
     const startedAt = Date.now();
     await this.limiter.acquire();
     const brackets = (await this.pvpApi.getBrackets(region, seasonId)).filter(isIngestableBracket);
-    const stored = await this.repository.summariseStored(seasonId, region);
     // From the fetch record, so a retry does not keep re-fetching the empty
     // ladders it already visited.
-    const covered = new Set(await this.coveredBrackets(seasonId, region, stored.brackets));
+    const covered = new Set((await this.storedCoverage(seasonId, region)).covered);
     const outstanding = brackets.filter((bracket) => !covered.has(bracket));
 
     if (covered.size > 0) {
@@ -285,18 +300,11 @@ export class ArchiveService {
       .filter((result) => result.failed)
       .map((result) => result.bracket);
     const entries = results.reduce((total, result) => total + result.entries, 0);
-    const season = await this.seasonMetadata(region, seasonId);
 
-    await this.repository.recordSeason({
-      seasonId,
-      region,
-      name: season?.name,
-      startsAt: season?.startsAt ?? null,
-      endsAt: season?.endsAt ?? null,
+    await this.recordMarker(seasonId, region, {
       brackets: brackets.length,
       entries: await this.repository.countEntries(seasonId, region),
       failedBrackets,
-      archivedAt: new Date(),
     });
 
     this.logger.log(
@@ -363,8 +371,7 @@ export class ArchiveService {
     region: Region,
   ): Promise<'fetched' | 'failed' | 'pending'> {
     // The archive's own view of the season's ladders, so this costs no request.
-    const stored = await this.repository.summariseStored(seasonId, region);
-    const ladders = await this.coveredBrackets(seasonId, region, stored.brackets);
+    const ladders = (await this.storedCoverage(seasonId, region)).covered;
 
     let fetched: FetchedSeasonRewards;
     try {
@@ -387,9 +394,11 @@ export class ArchiveService {
         return 'failed';
       }
 
-      // Anything else — a timeout, a 5xx, an empty body, or a spec whose class
-      // could not be looked up (`SpecLookupError`) — could be a blip. Recorded
-      // without the class, a spec's reward would be dropped for good.
+      // Anything else — a timeout, a 5xx, an empty body, a spec whose class
+      // could not be looked up (`SpecLookupError`) or an achievement that could
+      // not be read (`AchievementLookupError`) — could be a blip. Recorded
+      // without them, a spec's reward or the season's mounts would be lost for
+      // good.
       this.logger.warn(
         `Could not fetch rewards for season ${seasonId} ${region}: ${describeError(error)}; ` +
           'will retry',
@@ -397,7 +406,7 @@ export class ArchiveService {
       return 'pending';
     }
 
-    const { rewards, unmatched } = fetched;
+    const { rewards, unmatched, achievements } = fetched;
 
     if (unmatched.length > 0) {
       this.logger.warn(
@@ -406,7 +415,7 @@ export class ArchiveService {
       );
     }
 
-    await this.repository.recordRewards(seasonId, region, rewards, new Date());
+    await this.repository.recordRewards(seasonId, region, rewards, achievements, new Date());
 
     return 'fetched';
   }
@@ -451,16 +460,8 @@ export class ArchiveService {
         seasonId,
         region,
         bracket,
-        characterId: entry.character.id,
-        characterName: entry.character.name,
-        realmId: entry.character.realm.id,
-        realmSlug: entry.character.realm.slug,
-        faction: entry.faction?.type ?? null,
-        rank: entry.rank,
-        rating: entry.rating,
-        played: entry.season_match_statistics?.played ?? 0,
-        won: entry.season_match_statistics?.won ?? 0,
-        lost: entry.season_match_statistics?.lost ?? 0,
+        ...entryCharacter(entry),
+        ...entryStanding(entry),
       }));
 
       await this.repository.insertEntries(documents);

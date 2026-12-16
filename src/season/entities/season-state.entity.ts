@@ -1,4 +1,5 @@
 import type { Region } from '../../blizzard/blizzard.constants.js';
+import type { SeasonAchievement } from '../../rewards/season-achievement.entity.js';
 import type { SeasonReward } from '../../rewards/season-reward.entity.js';
 
 /**
@@ -33,6 +34,18 @@ export interface SeasonStateDocument {
   rewards?: SeasonReward[];
   /** When `rewards` was last read from Blizzard. */
   rewardsFetchedAt?: Date;
+  /**
+   * The titles and mounts the season's achievements award, read with
+   * `rewards` and cleared with them on a rollover. The same in every region.
+   */
+  achievements?: SeasonAchievement[];
+  /**
+   * The expansion the season belongs to, in Blizzard's numbering (1 The
+   * Burning Crusade … 11 Midnight), the same as `mplus_seasons.expansionId`:
+   * for grouping seasons. Cleared on a rollover, set again after the next sweep (`SeasonExpansionsService`);
+   * absent until then, null while nothing stored says it.
+   */
+  expansionId?: number | null;
 }
 
 /** Audit record of one season retired from the live collections. */

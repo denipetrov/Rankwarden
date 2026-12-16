@@ -75,6 +75,7 @@ describe('characterType', () => {
           realmSlug: MYTHIC_PLUS_REALM,
           faction: 'ALLIANCE',
           hidden: false,
+          accountId: null,
           updatedAt: new Date(),
         })),
       );

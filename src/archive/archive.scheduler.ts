@@ -4,13 +4,15 @@ import { SchedulerRegistry } from '@nestjs/schedule';
 import { withRunId } from '@denipetrov/spirit-link/logging';
 
 import type { Region } from '../blizzard/blizzard.constants.js';
+import type { PvpSeasonIndex } from '../blizzard/schemas/pvp-season.schema.js';
 import { IngestionCoordinator } from '../common/ingestion-coordinator.service.js';
 import { RunKind } from '../common/logging/run-kind.js';
 import { QuotaBudget, QuotaConsumer } from '../common/quota/quota-budget.service.js';
 import { PendingWork } from '../common/pending-work.js';
 import { describeError, errorStack } from '../common/utils/errors.js';
 import type { Env } from '../config/env.schema.js';
-import { ArchiveService, isRefusedSeason } from './archive.service.js';
+import { isRefusedSeason } from '../blizzard/http/blizzard-api.error.js';
+import { ArchiveService } from './archive.service.js';
 import type { Subscription } from 'rxjs';
 
 const INTERVAL_NAME = 'season-archive';
@@ -111,6 +113,10 @@ export class ArchiveScheduler implements OnApplicationBootstrap, OnModuleDestroy
     // season behind it in the ordering is unreachable for as long as it keeps
     // failing — which, for a season Blizzard no longer serves, is forever.
     const failedThisTick = new Set<string>();
+    // Each region's season index, read once a tick rather than once per
+    // season archived: it changes only at a rollover, which a tick that saw
+    // the old index simply leaves to the next.
+    const seasonIndexes = new Map<Region, PvpSeasonIndex>();
 
     try {
       // Every request below is charged to the archive's share of the quota.
@@ -140,7 +146,7 @@ export class ArchiveScheduler implements OnApplicationBootstrap, OnModuleDestroy
               return;
             }
 
-            const pending = await this.archive.nextPending(failedThisTick);
+            const pending = await this.archive.nextPending(failedThisTick, seasonIndexes);
             if (!pending) break;
 
             const key = `${pending.seasonId}:${pending.region}`;

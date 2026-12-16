@@ -11,17 +11,8 @@ import type { RaiderIoRegion } from '../raiderio/raiderio.constants.js';
 import type { MplusSeasonCutoffs } from './entities/mplus-cutoffs.entity.js';
 import type { MplusSeasonDocument } from './entities/mplus-season.entity.js';
 import { toSeasonCutoffs } from './mplus-cutoffs.mapper.js';
+import { failedAttempt, failureStatus, isSettled } from './final-reads.js';
 import { MplusCatalogueRepository } from './mplus-catalogue.repository.js';
-
-/**
- * Final reads before a finished season's region is given up on.
- *
- * Three, because the failure this guards against is not transient: `cn` answers
- * 500 — not 404 — for every season before `season-df-4`, so without a cap the
- * archive would ask again on every tick for ever. Three still absorbs a real
- * outage across three ticks. A live season has no cap: it is read every pass.
- */
-const MAX_ATTEMPTS = 3;
 
 /**
  * Reads title and percentile cutoffs from Raider.io onto the season catalogue.
@@ -63,25 +54,33 @@ export class MplusCutoffsService {
    * played, and an answer of "none" or a failure is not final either. A season
    * already archived everywhere is left to the archive's copy, as its
    * representation is, and so is a region the archive has read for good.
+   * `catalogue` is the caller's read of the season catalogue.
    */
-  async recordLive(current: ReadonlyMap<RaiderIoRegion, string>): Promise<number> {
-    const catalogue = new Map(
-      (await this.repository.allSeasons()).map((season) => [season.slug, season]),
-    );
-    let read = 0;
+  async recordLive(
+    current: ReadonlyMap<RaiderIoRegion, string>,
+    catalogue: readonly MplusSeasonDocument[],
+  ): Promise<number> {
+    const bySlug = new Map(catalogue.map((season) => [season.slug, season]));
+    const owed: [RaiderIoRegion, string, MplusSeasonCutoffs | undefined][] = [];
 
     for (const [region, season] of current) {
-      const entry = catalogue.get(season);
+      const entry = bySlug.get(season);
       // Archived everywhere: the figures are final, and the archive read them.
       if (entry && isArchivedEverywhere(entry, this.regions)) continue;
 
       const stored = entry?.cutoffs?.[region];
-      if (this.isSettled(stored)) continue;
+      if (isSettled(stored)) continue;
 
-      if (await this.record(season, region, stored, false)) read += 1;
+      owed.push([region, season, stored]);
     }
 
-    return read;
+    return this.recordAll(
+      owed.map(
+        ([region, season, stored]) =>
+          () =>
+            this.record(season, region, stored, false),
+      ),
+    );
   }
 
   /**
@@ -91,43 +90,43 @@ export class MplusCutoffsService {
    * archived before this existed or left with a region outstanding.
    */
   async recordSeason(season: MplusSeasonDocument): Promise<number> {
-    let read = 0;
+    return this.recordAll(
+      this.regions
+        .filter((region) => !isSettled(season.cutoffs?.[region]))
+        .map((region) => () => this.record(season.slug, region, season.cutoffs?.[region], true)),
+    );
+  }
 
-    for (const region of this.regions) {
-      const stored = season.cutoffs?.[region];
-      if (this.isSettled(stored)) continue;
+  /**
+   * Regions side by side: each is one request and writes only its own
+   * `cutoffs.<region>`. Every region finishes before a failure is thrown, so
+   * none outlives the caller. Returns how many were read.
+   */
+  private async recordAll(regions: (() => Promise<boolean>)[]): Promise<number> {
+    const outcomes = await Promise.allSettled(regions.map((record) => record()));
+    const failed = outcomes.find((outcome) => outcome.status === 'rejected');
+    if (failed) throw failed.reason;
 
-      if (await this.record(season.slug, region, stored, true)) read += 1;
-    }
-
-    return read;
+    return outcomes.filter((outcome) => outcome.status === 'fulfilled' && outcome.value).length;
   }
 
   /**
    * Reads what the seasons given still owe. Returns the seasons it touched.
    *
-   * Costs one database read when nothing is owed, which is the usual case: a
-   * region is settled the first time it is asked.
+   * Costs nothing when nothing is owed, which is the usual case: a region is
+   * settled the first time it is asked.
    */
   async backfill(seasons: readonly MplusSeasonDocument[]): Promise<string[]> {
     const touched: string[] = [];
 
     for (const season of seasons) {
-      if (this.regions.every((region) => this.isSettled(season.cutoffs?.[region]))) continue;
+      if (this.regions.every((region) => isSettled(season.cutoffs?.[region]))) continue;
 
       await this.recordSeason(season);
       touched.push(season.slug);
     }
 
     return touched;
-  }
-
-  /**
-   * Finally read, known absent, or given up on: anything but "ask again". Only
-   * the archive's final read settles a region; nothing a live pass wrote does.
-   */
-  private isSettled(cutoffs: MplusSeasonCutoffs | undefined): boolean {
-    return cutoffs?.finalised === true && cutoffs.status !== 'failed';
   }
 
   /**
@@ -154,14 +153,8 @@ export class MplusCutoffsService {
     } catch (error) {
       const reason = describeError(error);
       const missing = error instanceof RaiderIoApiError && error.isNotFound;
-      // Counted afresh when the archive takes over from the live passes: the
-      // cap is for final reads, and live failures say nothing about them.
-      const attempts = (stored?.finalised === final ? (stored?.attempts ?? 0) : 0) + 1;
-      const status = missing
-        ? 'missing'
-        : final && attempts >= MAX_ATTEMPTS
-          ? 'unavailable'
-          : ('failed' as const);
+      const attempts = failedAttempt(stored, final);
+      const status = missing ? ('missing' as const) : failureStatus(final, attempts);
 
       // The shape is kept whole even on a failure, so a reader never has to
       // branch on which half of the document exists.

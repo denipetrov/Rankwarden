@@ -109,12 +109,12 @@ export class RatingRepository {
     const [label] = (await this.profileLabels([{ seasonId, region, characterId }])).values();
     if (!label) return;
 
-    for (const family of CORE_BRACKETS) {
-      await this.collection(family).updateMany(
+    await eachFamily(CORE_BRACKETS, (family) =>
+      this.collection(family).updateMany(
         { seasonId, region, characterId },
         { $set: { class: label.class, spec: label.spec } },
-      );
-    }
+      ),
+    );
   }
 
   /**
@@ -195,14 +195,10 @@ export class RatingRepository {
     for (let offset = 0; offset < characterIds.length; offset += BULK_CHUNK_SIZE) {
       const chunk = characterIds.slice(offset, offset + BULK_CHUNK_SIZE);
 
-      for (const family of RATING_FAMILIES) {
-        const result = await this.collection(family).deleteMany({
-          seasonId,
-          region,
-          characterId: { $in: chunk },
-        });
-        removed += result.deletedCount;
-      }
+      const results = await eachFamily(RATING_FAMILIES, (family) =>
+        this.collection(family).deleteMany({ seasonId, region, characterId: { $in: chunk } }),
+      );
+      removed += results.reduce((sum, result) => sum + result.deletedCount, 0);
     }
 
     if (removed > 0) {
@@ -236,12 +232,11 @@ export class RatingRepository {
         .distinct('characterId', { seasonId, region }),
     );
 
-    let removed = 0;
-
-    for (const family of RATING_FAMILIES) {
+    const perFamily = await eachFamily(RATING_FAMILIES, async (family) => {
       const collection = this.collection(family);
       const present = await collection.distinct('characterId', { seasonId, region });
       const orphans = present.filter((characterId) => !known.has(characterId));
+      let deleted = 0;
 
       for (let offset = 0; offset < orphans.length; offset += BULK_CHUNK_SIZE) {
         const chunk = orphans.slice(offset, offset + BULK_CHUNK_SIZE);
@@ -250,9 +245,12 @@ export class RatingRepository {
           region,
           characterId: { $in: chunk },
         });
-        removed += result.deletedCount;
+        deleted += result.deletedCount;
       }
-    }
+
+      return deleted;
+    });
+    const removed = perFamily.reduce((sum, count) => sum + count, 0);
 
     if (removed > 0) {
       this.logger.log(`Removed ${removed} orphaned rating rows in ${region}`);
@@ -277,19 +275,18 @@ export class RatingRepository {
     // bracket retired. Deleting on that basis would wipe the region.
     if (liveBrackets.length === 0) return 0;
 
-    let removed = 0;
-
-    for (const family of RATING_FAMILIES) {
+    const perFamily = await eachFamily(RATING_FAMILIES, async (family) => {
       const live = liveBrackets.filter((bracket) => ratingFamilyOf(bracket) === family);
-      if (live.length === 0) continue;
+      if (live.length === 0) return 0;
 
       const result = await this.collection(family).deleteMany({
         seasonId,
         region,
         bracket: { $nin: live },
       });
-      removed += result.deletedCount;
-    }
+      return result.deletedCount;
+    });
+    const removed = perFamily.reduce((sum, count) => sum + count, 0);
 
     if (removed > 0) {
       this.logger.log(`Removed ${removed} rating rows for retired brackets in ${region}`);
@@ -315,4 +312,21 @@ export class RatingRepository {
 
     return result.deletedCount;
   }
+}
+
+/**
+ * Runs `work` for every family at once: each family is its own collection, so
+ * nothing one does is seen by another. Every family finishes before a failure
+ * is thrown, so no write outlives the caller — the sweep's cleanup runs inside
+ * its hold on the coordinator.
+ */
+async function eachFamily<F, R>(
+  families: readonly F[],
+  work: (family: F) => Promise<R>,
+): Promise<R[]> {
+  const outcomes = await Promise.allSettled(families.map((family) => work(family)));
+  const failed = outcomes.find((outcome) => outcome.status === 'rejected');
+  if (failed) throw failed.reason;
+
+  return outcomes.map((outcome) => (outcome as PromiseFulfilledResult<R>).value);
 }

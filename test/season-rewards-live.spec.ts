@@ -10,6 +10,8 @@ import { World } from './support/world.js';
 
 const SEASON = 42;
 const NEXT = 43;
+const CREATURE_IMAGE =
+  'https://render.worldofwarcraft.com/us/npcs/zoom/creature-display-139090.jpg';
 
 /**
  * The current season's titles and cutoffs on `season_state`, read after every
@@ -19,6 +21,56 @@ const NEXT = 43;
  * under test, so a mapping that is consistently wrong still fails here; the
  * mapping itself has its own cases next to the archive's rewards.
  */
+/**
+ * Blizzard's static data for season 42's achievements: the Gladiator title
+ * (one of the season's reward titles) sits in a category with the season's
+ * mount achievement, whose reward item the mount index lists.
+ */
+function seedAchievements(harness: TestApp): void {
+  const data = harness.blizzard.staticData;
+  data.set(`data/wow/achievement/${SEASON * 100 + 1}`, {
+    id: SEASON * 100 + 1,
+    name: `Gladiator: Midnight Season ${SEASON}`,
+    category: { id: 15270, name: 'Player vs. Player' },
+    reward_description: 'Character Title: Gladiator',
+  });
+  data.set('data/wow/achievement-category/15270', {
+    id: 15270,
+    name: 'Player vs. Player',
+    achievements: [
+      { id: SEASON * 100 + 1, name: `Gladiator: Midnight Season ${SEASON}` },
+      { id: 9001, name: `Glorious Rider: Midnight Season ${SEASON}` },
+      { id: 9002, name: `Glorious Rider: Midnight Season ${SEASON - 1}` },
+      { id: 9003, name: `Combatant: Midnight Season ${SEASON}` },
+    ],
+  });
+  data.set('data/wow/achievement/9001', {
+    id: 9001,
+    name: `Glorious Rider: Midnight Season ${SEASON}`,
+    reward_description: 'Seasonal Character Title: Gladiator',
+    reward_item: { id: 275302, name: "Venomous Gladiator's Goredrake" },
+  });
+  data.set('data/wow/achievement/9003', {
+    id: 9003,
+    name: `Combatant: Midnight Season ${SEASON}`,
+  });
+  data.set('data/wow/mount/index', {
+    mounts: [{ id: 2821, name: "Venomous Gladiator's Goredrake" }],
+  });
+  data.set('data/wow/mount/2821', {
+    id: 2821,
+    name: "Venomous Gladiator's Goredrake",
+    creature_displays: [{ id: 139090 }],
+  });
+  data.set('data/wow/media/creature-display/139090', {
+    assets: [
+      { key: 'zoom', value: CREATURE_IMAGE },
+      { key: 'other', value: 'https://example.test/other.jpg' },
+    ],
+    id: 139090,
+  });
+}
+
 describe('current-season rewards', () => {
   let harness: TestApp;
   let db: Db;
@@ -51,6 +103,7 @@ describe('current-season rewards', () => {
       { SEASON_REWARDS_ENABLED: 'true' },
     );
     db = harness.app.get(MongoService).db;
+    seedAchievements(harness);
     await sweep();
   });
 
@@ -62,6 +115,39 @@ describe('current-season rewards', () => {
   beforeEach(() => {
     harness.world.clearFaults();
     harness.blizzard.reset();
+  });
+
+  it("stores the season's titles and mounts from Blizzard's achievements", async () => {
+    for (const region of ['us', 'eu'] as const) {
+      const stored = await state(region);
+
+      // The Gladiator title, and the season's mount achievement found in its
+      // category by the season label; the previous season's and the one that
+      // awards nothing are left out.
+      expect(stored!.achievements).toEqual([
+        {
+          achievementId: SEASON * 100 + 1,
+          name: `Gladiator: Midnight Season ${SEASON}`,
+          reward: 'Character Title: Gladiator',
+          title: 'Gladiator',
+          mount: null,
+          item: null,
+        },
+        {
+          achievementId: 9001,
+          name: `Glorious Rider: Midnight Season ${SEASON}`,
+          reward: 'Seasonal Character Title: Gladiator',
+          title: 'Gladiator',
+          mount: {
+            id: 2821,
+            name: "Venomous Gladiator's Goredrake",
+            creatureDisplayId: 139090,
+            image: CREATURE_IMAGE,
+          },
+          item: { id: 275302, name: "Venomous Gladiator's Goredrake" },
+        },
+      ]);
+    }
   });
 
   it('stores every title of the current season after a sweep', async () => {

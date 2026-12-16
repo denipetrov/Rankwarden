@@ -1,4 +1,5 @@
 import type { RaiderIoRegion } from '../../raiderio/raiderio.constants.js';
+import type { MplusSeasonRewards } from './mplus-rewards.entity.js';
 import type { MplusSeasonCutoffs } from './mplus-cutoffs.entity.js';
 
 /**
@@ -121,6 +122,8 @@ export interface MplusSeasonDocument {
    * so it is asked once and not again.
    */
   cutoffs?: Partial<Record<RaiderIoRegion, MplusSeasonCutoffs>>;
+  /** The titles and mounts the season awards, from Blizzard (`MplusSeasonRewards`). */
+  rewards?: MplusSeasonRewards;
 }
 
 /**

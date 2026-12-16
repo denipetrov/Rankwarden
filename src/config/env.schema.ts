@@ -11,7 +11,6 @@ import {
   AGGREGATE_REGION,
   DEFAULT_RAID_RANKING_REGIONS,
   MAX_RUNS_PAGE,
-  MPLUS_SEASON_DUNGEONS,
   RAID_DIFFICULTIES,
   RAID_RANKING_MAX_PAGE_SIZE,
   RAID_RANKING_PAGE_SIZE,
@@ -88,85 +87,75 @@ const pathTemplate = (fallback: string, placeholders: readonly string[] = []) =>
     });
 
 /**
+ * A comma-separated list, every entry of which must be one of `allowed`:
+ * lower-cased, duplicates dropped, at least one. `rejects` runs first, for an
+ * entry that is known but wrong in this list, and returns its message.
+ */
+const enumCsv = <T extends string>(
+  fallback: string,
+  allowed: readonly T[],
+  noun: { one: string; some: string },
+  rejects?: (parts: string[]) => string | null,
+) =>
+  z
+    .string()
+    .default(fallback)
+    .transform((value, ctx) => {
+      const parts = split(value).map((part) => part.toLowerCase());
+
+      if (parts.length === 0) {
+        ctx.addIssue({ code: 'custom', message: `must name at least one ${noun.one}` });
+        return z.NEVER;
+      }
+
+      const rejected = rejects?.(parts) ?? null;
+      if (rejected !== null) {
+        ctx.addIssue({ code: 'custom', message: rejected });
+        return z.NEVER;
+      }
+
+      const unknown = parts.filter((part) => !(allowed as readonly string[]).includes(part));
+
+      if (unknown.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          message:
+            `unknown ${noun.some} ${unknown.join(', ')}; ` +
+            `expected any of ${allowed.join(', ')}`,
+        });
+        return z.NEVER;
+      }
+
+      return [...new Set(parts)] as T[];
+    });
+
+const REGION_NOUN = { one: 'region', some: 'region(s)' };
+
+/**
  * Comma-separated regions, every one of which must be a region we actually
  * serve. Previously a free-form list filtered by `isRegion` at four separate
  * call sites, so `us,eur` booted reporting two regions and ingested one. A typo
  * in the deployment config is a boot failure, not a silent halving of coverage.
  */
-const regionCsv = (fallback: string) =>
-  z
-    .string()
-    .default(fallback)
-    .transform((value, ctx) => {
-      const parts = split(value).map((part) => part.toLowerCase());
-
-      if (parts.length === 0) {
-        ctx.addIssue({ code: 'custom', message: 'must name at least one region' });
-        return z.NEVER;
-      }
-
-      const unknown = parts.filter((part) => !(REGIONS as readonly string[]).includes(part));
-
-      if (unknown.length > 0) {
-        ctx.addIssue({
-          code: 'custom',
-          message: `unknown region(s) ${unknown.join(', ')}; expected any of ${REGIONS.join(', ')}`,
-        });
-        return z.NEVER;
-      }
-
-      return [...new Set(parts)] as Region[];
-    });
+const regionCsv = (fallback: string) => enumCsv<Region>(fallback, REGIONS, REGION_NOUN);
 
 /**
  * Comma-separated Raider.io regions.
  *
- * Its own validator rather than a reuse of `regionCsv`, because the two lists
- * genuinely differ: Raider.io serves `cn`, which the global Blizzard Game Data
- * API does not. It also rejects `world` by name - that pseudo-region is the
- * union of the real ones, so ingesting it alongside them would fetch every run
- * twice and leave the runs with no region of their own to be filtered by, and
- * the failure would look like duplicated data rather than a configuration
- * mistake.
+ * Its own list rather than a reuse of `regionCsv`, because the two genuinely
+ * differ: Raider.io serves `cn`, which the global Blizzard Game Data API does
+ * not. It also rejects `world` by name - that pseudo-region is the union of the
+ * real ones, so ingesting it alongside them would fetch every run twice and
+ * leave the runs with no region of their own to be filtered by, and the failure
+ * would look like duplicated data rather than a configuration mistake.
  */
 const raiderIoRegionCsv = (fallback: string) =>
-  z
-    .string()
-    .default(fallback)
-    .transform((value, ctx) => {
-      const parts = split(value).map((part) => part.toLowerCase());
-
-      if (parts.length === 0) {
-        ctx.addIssue({ code: 'custom', message: 'must name at least one region' });
-        return z.NEVER;
-      }
-
-      if (parts.includes(AGGREGATE_REGION)) {
-        ctx.addIssue({
-          code: 'custom',
-          message:
-            `"${AGGREGATE_REGION}" is the union of every other region, so ingesting it ` +
-            'alongside them would store each run twice; list the real regions instead',
-        });
-        return z.NEVER;
-      }
-
-      const unknown = parts.filter(
-        (part) => !(RAIDERIO_REGIONS as readonly string[]).includes(part),
-      );
-
-      if (unknown.length > 0) {
-        ctx.addIssue({
-          code: 'custom',
-          message:
-            `unknown region(s) ${unknown.join(', ')}; ` +
-            `expected any of ${RAIDERIO_REGIONS.join(', ')}`,
-        });
-        return z.NEVER;
-      }
-
-      return [...new Set(parts)] as RaiderIoRegion[];
-    });
+  enumCsv<RaiderIoRegion>(fallback, RAIDERIO_REGIONS, REGION_NOUN, (parts) =>
+    parts.includes(AGGREGATE_REGION)
+      ? `"${AGGREGATE_REGION}" is the union of every other region, so ingesting it ` +
+        'alongside them would store each run twice; list the real regions instead'
+      : null,
+  );
 
 /**
  * Comma-separated raid-ranking boards. `world` is welcome here, unlike in
@@ -174,63 +163,14 @@ const raiderIoRegionCsv = (fallback: string) =>
  * copy of the regional ones.
  */
 const raidRankingRegionCsv = (fallback: string) =>
-  z
-    .string()
-    .default(fallback)
-    .transform((value, ctx) => {
-      const parts = split(value).map((part) => part.toLowerCase());
-
-      if (parts.length === 0) {
-        ctx.addIssue({ code: 'custom', message: 'must name at least one region' });
-        return z.NEVER;
-      }
-
-      const unknown = parts.filter(
-        (part) => !(RAID_RANKING_REGIONS as readonly string[]).includes(part),
-      );
-
-      if (unknown.length > 0) {
-        ctx.addIssue({
-          code: 'custom',
-          message:
-            `unknown region(s) ${unknown.join(', ')}; ` +
-            `expected any of ${RAID_RANKING_REGIONS.join(', ')}`,
-        });
-        return z.NEVER;
-      }
-
-      return [...new Set(parts)] as RaidRankingRegion[];
-    });
+  enumCsv<RaidRankingRegion>(fallback, RAID_RANKING_REGIONS, REGION_NOUN);
 
 /** Comma-separated raid difficulties, each of which the rankings endpoint must know. */
 const raidDifficultyCsv = (fallback: string) =>
-  z
-    .string()
-    .default(fallback)
-    .transform((value, ctx) => {
-      const parts = split(value).map((part) => part.toLowerCase());
-
-      if (parts.length === 0) {
-        ctx.addIssue({ code: 'custom', message: 'must name at least one difficulty' });
-        return z.NEVER;
-      }
-
-      const unknown = parts.filter(
-        (part) => !(RAID_DIFFICULTIES as readonly string[]).includes(part),
-      );
-
-      if (unknown.length > 0) {
-        ctx.addIssue({
-          code: 'custom',
-          message:
-            `unknown difficulty(ies) ${unknown.join(', ')}; ` +
-            `expected any of ${RAID_DIFFICULTIES.join(', ')}`,
-        });
-        return z.NEVER;
-      }
-
-      return [...new Set(parts)] as RaidDifficulty[];
-    });
+  enumCsv<RaidDifficulty>(fallback, RAID_DIFFICULTIES, {
+    one: 'difficulty',
+    some: 'difficulty(ies)',
+  });
 
 /**
  * Every environment variable the service reads, validated once at boot.
@@ -275,6 +215,33 @@ export const envSchema = z.object({
   ]),
   BLIZZARD_PATH_PLAYABLE_SPECIALIZATION: pathTemplate('data/wow/playable-specialization/{specId}', [
     'specId',
+  ]),
+  // Static game data for season titles and mounts (`SeasonAchievementsService`).
+  BLIZZARD_PATH_ACHIEVEMENT_INDEX: pathTemplate('data/wow/achievement/index'),
+  BLIZZARD_PATH_ACHIEVEMENT: pathTemplate('data/wow/achievement/{achievementId}', [
+    'achievementId',
+  ]),
+  BLIZZARD_PATH_ACHIEVEMENT_CATEGORY: pathTemplate('data/wow/achievement-category/{categoryId}', [
+    'categoryId',
+  ]),
+  BLIZZARD_PATH_MOUNT_INDEX: pathTemplate('data/wow/mount/index'),
+  BLIZZARD_PATH_MOUNT: pathTemplate('data/wow/mount/{mountId}', ['mountId']),
+  BLIZZARD_PATH_CREATURE_DISPLAY_MEDIA: pathTemplate(
+    'data/wow/media/creature-display/{creatureDisplayId}',
+    ['creatureDisplayId'],
+  ),
+  /** Item search: `name.en_US`, `orderby`, `_pageSize` and an `id=[from,]` range as query. */
+  BLIZZARD_PATH_ITEM_SEARCH: pathTemplate('data/wow/search/item'),
+  BLIZZARD_PATH_ITEM: pathTemplate('data/wow/item/{itemId}', ['itemId']),
+  BLIZZARD_PATH_JOURNAL_EXPANSION_INDEX: pathTemplate('data/wow/journal-expansion/index'),
+  BLIZZARD_PATH_JOURNAL_EXPANSION: pathTemplate('data/wow/journal-expansion/{expansionId}', [
+    'expansionId',
+  ]),
+  BLIZZARD_PATH_JOURNAL_INSTANCE: pathTemplate('data/wow/journal-instance/{instanceId}', [
+    'instanceId',
+  ]),
+  BLIZZARD_PATH_JOURNAL_ENCOUNTER: pathTemplate('data/wow/journal-encounter/{encounterId}', [
+    'encounterId',
   ]),
   BLIZZARD_PATH_CHARACTER_PROFILE: pathTemplate(
     'profile/wow/character/{realmSlug}/{characterName}',
@@ -578,6 +545,15 @@ export const envSchema = z.object({
    */
   MPLUS_INTERVAL_MS: z.coerce.number().int().positive().default(21_600_000),
   /**
+   * How far apart a Mythic+ season's start and a PvP season's start may be for
+   * the two to count as the same game season. Blizzard's Mythic+ season record
+   * names nothing, so a Mythic+ season finds its titles and mounts through the
+   * PvP season that opened with it (whose achievements Blizzard does name).
+   * Measured: 0 days for most seasons, 7 for The War Within 1 and Midnight 1,
+   * 15 for Dragonflight 1. 30 days by default.
+   */
+  MPLUS_REWARDS_PVP_START_TOLERANCE_MS: z.coerce.number().int().positive().default(2_592_000_000),
+  /**
    * How long a Mythic+ pass waits for live PvP ingestion (a sweep or
    * enrichment) before giving up on its remaining regions. The pass pauses at
    * its next batch boundary and resumes where it was; a scheduled pass that
@@ -641,6 +617,81 @@ export const envSchema = z.object({
   RAID_CATALOGUE_TTL_MS: z.coerce.number().int().positive().default(86_400_000),
   /** How often the catalogue's age is checked. Costs no request inside the TTL. */
   RAID_CATALOGUE_CHECK_INTERVAL_MS: z.coerce.number().int().positive().default(3_600_000),
+
+  /**
+   * Keeps the latest Blizzard posts from the official forums' Blue Tracker in
+   * `forum_posts`, for a news section. Off by default like every job added
+   * after the first release, so a deployment opts in.
+   */
+  NEWS_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /**
+   * The tracker's post list. A Discourse group feed: twenty posts a page,
+   * newest first, paged with `before_post_id` — it ignores `page`.
+   */
+  NEWS_FORUM_URL: z
+    .string()
+    .url()
+    .default('https://us.forums.blizzard.com/en/wow/groups/blizzard-tracker/posts.json'),
+  /**
+   * Pages read per run. Twenty posts a page, so 25 keeps the latest 500, and
+   * the collection is trimmed to that many after every run.
+   */
+  NEWS_PAGES: z.coerce.number().int().min(1).max(100).default(25),
+  /**
+   * How often the tracker is read. A run is `NEWS_PAGES` requests. The lowest
+   * priority in the service: nothing is read at boot, the first run comes once
+   * the first sweep, enrichment pass and Mythic+ pass are done, and every run
+   * waits for the other jobs to be idle first.
+   */
+  NEWS_INTERVAL_MS: z.coerce.number().int().positive().default(10_800_000),
+  /**
+   * How long a run waits for the other jobs to be idle before giving up until
+   * the next tick. Below `NEWS_INTERVAL_MS`, so a run that gives up never
+   * overlaps the next one. 0 skips at once.
+   */
+  NEWS_WAIT_FOR_IDLE_MS: z.coerce.number().int().nonnegative().default(3_600_000),
+  /**
+   * Pause between two pages of a run. The forum rate-limits anonymous clients,
+   * and nothing about a news feed is urgent enough to risk that.
+   */
+  NEWS_REQUEST_DELAY_MS: z.coerce.number().int().nonnegative().default(1_000),
+  NEWS_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
+
+  /**
+   * Keeps the PvP Gladiator sets in `gear`: Blizzard's "Ensemble: [Elite ]<Prefix>
+   * Gladiator's …" (armor) and "Arsenal: …" (weapons) items and "<Prefix>
+   * Gladiator's Tabard", each with its classes, faction and seasons. Off by default like every job added after
+   * the first release, so a deployment opts in.
+   */
+  GEAR_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /**
+   * How often Blizzard's item search is walked for new Gladiator sets and
+   * tabards: about five requests, plus one per set not stored yet. The first run comes once the
+   * first sweep and enrichment pass are done.
+   */
+  GEAR_INTERVAL_MS: z.coerce.number().int().positive().default(86_400_000),
+
+  /**
+   * Keeps `raids.rewards`: each raid's titles and other achievement rewards,
+   * its Ahead of the Curve and Cutting Edge achievements and its boss mounts,
+   * from Blizzard. Reads the raids the catalogue stores, so it does nothing
+   * without them. Off by default, so a deployment opts in.
+   */
+  RAID_REWARDS_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /**
+   * How often the raids still running are read again. The first run reads every
+   * raid (about a thousand requests, once); a raid read after it ended is kept.
+   */
+  RAID_REWARDS_INTERVAL_MS: z.coerce.number().int().positive().default(86_400_000),
 
   /**
    * Keeps each raid's boards — the top hundred guilds at each difficulty — and
@@ -813,6 +864,16 @@ const validatedEnvSchema = envSchema.superRefine((env, ctx) => {
     });
   }
 
+  if (env.NEWS_WAIT_FOR_IDLE_MS >= env.NEWS_INTERVAL_MS) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['NEWS_WAIT_FOR_IDLE_MS'],
+      message:
+        `must be below NEWS_INTERVAL_MS (${env.NEWS_INTERVAL_MS}), ` +
+        'or a run still waiting would overlap the next one',
+    });
+  }
+
   if (env.BOSS_RANKINGS_ENABLED && !env.RAID_RANKINGS_ENABLED) {
     ctx.addIssue({
       code: 'custom',
@@ -872,24 +933,11 @@ const validatedEnvSchema = envSchema.superRefine((env, ctx) => {
     });
   }
 
-  // A pass that cannot finish inside its own interval means each pass is still
-  // running when the next is due, so the cadence in the configuration is not
-  // the cadence in reality. A pass reads every dungeon's board, and how many
-  // dungeons a season lists is not known until the catalogue is read, so this
-  // assumes the usual eight; the pass's own outlook judges the real count.
-  const pagesPerPass = env.RAIDERIO_MAX_PAGES * MPLUS_SEASON_DUNGEONS * env.RAIDERIO_REGIONS.length;
-  const passMs = (pagesPerPass / Math.max(1, bucketPerMinute)) * 60_000;
-
-  if (env.MPLUS_ENABLED && passMs > env.MPLUS_INTERVAL_MS) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['MPLUS_INTERVAL_MS'],
-      message:
-        `a pass is ${pagesPerPass} pages, which at ${env.RAIDERIO_REQUESTS_PER_SECOND}/second ` +
-        `takes about ${Math.round(passMs / 60_000)} minutes - longer than the ` +
-        `${Math.round(env.MPLUS_INTERVAL_MS / 60_000)} minute interval it is given`,
-    });
-  }
+  // Whether a Mythic+ pass fits inside MPLUS_INTERVAL_MS is not judged here: a
+  // pass reads one board per dungeon of the season, and how many dungeons that
+  // is comes from Raider.io's catalogue, which is not read until the service
+  // runs. The pass's own outlook judges it from the boards it actually planned,
+  // and readiness reports a pass that cannot keep its interval.
 });
 
 export type Env = z.infer<typeof envSchema>;

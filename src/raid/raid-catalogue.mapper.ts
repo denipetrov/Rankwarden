@@ -1,18 +1,7 @@
 import type { StaticRaid } from '../raiderio/schemas/raid-static-data.schema.js';
 import type { CataloguedBoss } from './boss.repository.js';
 import type { CataloguedRaid } from './raid-catalogue.repository.js';
-
-/** Parses a region-keyed timestamp map, dropping anything that is not a date. */
-function toDates(values: Record<string, string> | null | undefined): Record<string, Date> {
-  const dates: Record<string, Date> = {};
-
-  for (const [region, value] of Object.entries(values ?? {})) {
-    const at = Date.parse(value);
-    if (Number.isFinite(at)) dates[region] = new Date(at);
-  }
-
-  return dates;
-}
+import { toDates } from '../common/utils/dates.js';
 
 /** A static-data raid as the catalogue stores it. */
 export function toRaidDocument(

@@ -218,7 +218,9 @@ export class World {
   rewardsPayload(region: WorldRegion, seasonId: number) {
     if (!this.seasonPayload(region, seasonId)) return null;
 
-    const era = `Season ${seasonId}`;
+    // As Blizzard labels a season in its achievement names ("Gladiator: Midnight
+    // Season 2"), so the season's achievements can be found by the label.
+    const era = `Midnight Season ${seasonId}`;
     const factions = [
       { type: 'ALLIANCE', name: 'Alliance' },
       { type: 'HORDE', name: 'Horde' },

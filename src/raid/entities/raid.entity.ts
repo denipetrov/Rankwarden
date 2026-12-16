@@ -1,3 +1,4 @@
+import type { RaidRewards } from '../../raid-rewards/raid-rewards.entity.js';
 import type {
   RaidDifficulty,
   RaiderIoRegion,
@@ -113,6 +114,12 @@ export interface RaidDocument {
    * does, so it is not asked for again every run.
    */
   guildsRefusedAt?: Partial<Record<RaidRankingRegion, RaidBoards<Date>>>;
+  /**
+   * The raid's titles, other achievement rewards, Ahead of the Curve and
+   * Cutting Edge, and boss mounts, from Blizzard (`RaidRewardsService`).
+   * Absent until first read.
+   */
+  rewards?: RaidRewards;
 }
 
 /** A raid without its boards, which is all the catalogue itself ever needs. */

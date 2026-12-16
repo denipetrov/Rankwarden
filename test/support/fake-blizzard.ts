@@ -60,6 +60,20 @@ export class FakeBlizzard {
    */
   budget?: QuotaBudget;
   peakInFlight = 0;
+  /**
+   * Static achievement and mount data — achievements, their categories, the
+   * achievement and mount indexes — served by path as is. One not here is a 404,
+   * which the client reads as "Blizzard does not know it".
+   */
+  readonly staticData = new Map<string, unknown>();
+  /**
+   * The items the item search finds (`data/wow/search/item`), by id and English
+   * name. Served as Blizzard does: a word match on `name.en_US`, in id order,
+   * from the `id=[from,]` range, at most 1,000 results however paged. An item
+   * marked `mount` is also found by the mount item class
+   * (`item_class.id=15&item_subclass.id=5`), and only those are.
+   */
+  readonly searchableItems: { id: number; name: string; mount?: boolean }[] = [];
   private inFlight = 0;
 
   constructor(private readonly world: World) {}
@@ -97,7 +111,13 @@ export class FakeBlizzard {
 
       if (this.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.delayMs));
 
-      const payload = this.route(region as WorldRegion, path);
+      const payload =
+        options.namespace === 'static' && path === 'data/wow/search/item'
+          ? this.searchItems(options.searchParams ?? {})
+          : options.namespace === 'static' &&
+              /^data\/wow\/(achievement|mount|media\/creature-display|item\/|journal-)/.test(path)
+            ? this.routeStatic(path)
+            : this.route(region as WorldRegion, path);
 
       // Mirrors the real client, which rejects an empty body as a transport
       // failure rather than letting `''` travel on to fail at the zod boundary
@@ -120,6 +140,35 @@ export class FakeBlizzard {
     } finally {
       this.inFlight -= 1;
     }
+  }
+
+  private searchItems(params: Record<string, string | number>): unknown {
+    const words = String(params['name.en_US'] ?? '')
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
+    const from = Number(/^\[(\d+),\]$/.exec(String(params.id ?? ''))?.[1] ?? 0);
+    const size = Math.min(Number(params._pageSize ?? 100), 1_000);
+    const mountsOnly = params['item_class.id'] === 15 && params['item_subclass.id'] === 5;
+    const matching = this.searchableItems
+      .filter((item) => item.id >= from)
+      .filter((item) => !mountsOnly || item.mount === true)
+      .filter((item) => words.every((word) => item.name.toLowerCase().includes(word)))
+      .sort((a, b) => a.id - b.id)
+      .slice(0, size);
+
+    return {
+      page: 1,
+      pageSize: matching.length,
+      results: matching.map((item) => ({
+        data: { id: item.id, name: { en_US: item.name, de_DE: `${item.name} (de)` } },
+      })),
+    };
+  }
+
+  private routeStatic(path: string): unknown {
+    if (!this.staticData.has(path)) throw this.error(404, path, `no static data for ${path}`);
+    return this.staticData.get(path);
   }
 
   private route(region: WorldRegion, path: string): unknown {

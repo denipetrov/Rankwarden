@@ -138,6 +138,11 @@ export class MplusSeasonService implements OnModuleInit {
     return refresh;
   }
 
+  /** Every catalogued season, in one read. */
+  allSeasons(): Promise<MplusSeasonDocument[]> {
+    return this.repository.allSeasons();
+  }
+
   /** The season current in each region at `now`, without recording anything. */
   async resolve(now = new Date()): Promise<Map<RaiderIoRegion, ResolvedMplusSeason>> {
     return resolveRegions(await this.repository.allSeasons(), this.regions, now);

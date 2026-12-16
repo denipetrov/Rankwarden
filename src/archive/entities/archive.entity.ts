@@ -1,4 +1,5 @@
 import type { Bracket, Region } from '../../blizzard/blizzard.constants.js';
+import type { SeasonAchievement } from '../../rewards/season-achievement.entity.js';
 import type { SeasonReward } from '../../rewards/season-reward.entity.js';
 
 /**
@@ -56,12 +57,32 @@ export interface ArchiveSeasonDocument {
   /** When `rewards` was fetched. */
   rewardsFetchedAt?: Date;
   /**
+   * The titles and mounts the season's achievements award, read with
+   * `rewards`. The same in every region.
+   */
+  achievements?: SeasonAchievement[];
+  /**
+   * The expansion the season belongs to, in Blizzard's numbering (1 The
+   * Burning Crusade … 11 Midnight), the same as `mplus_seasons.expansionId`:
+   * for grouping seasons. Set after every sweep (`SeasonExpansionsService`);
+   * absent until then, null while nothing stored says it.
+   */
+  expansionId?: number | null;
+  /**
+   * Where `achievements` came from: `live`, read from Blizzard with `rewards`;
+   * or `static`, for a season Blizzard does not cover (before 27), written from
+   * the data shipped with the service (`legacy-pvp-seasons.ts`).
+   */
+  achievementsSource?: AchievementsSource;
+  /**
    * Set when Blizzard refused the rewards outright (403 or 404). Recorded so
    * the season is never asked again — unlike a timeout or a 5xx, which leaves
    * both this and `rewardsFetchedAt` unset and is retried on the next pass.
    */
   rewardsFailed?: { statusCode: number; reason: string; at: Date };
 }
+
+export type AchievementsSource = 'live' | 'static';
 
 /** A finished season's rewards: the shape the live season stores too. */
 export type ArchiveSeasonReward = SeasonReward;

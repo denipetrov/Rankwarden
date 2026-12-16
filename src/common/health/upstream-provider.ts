@@ -15,6 +15,8 @@ export const UpstreamProvider = {
   Blizzard: 'blizzard',
   RaiderIo: 'raiderio',
   RaiderIoRankings: 'raiderioRankings',
+  /** The forums' Blue Tracker, read for the news feed. Reported, never judged. */
+  BlizzardForum: 'blizzardForum',
 } as const;
 export type UpstreamProvider = (typeof UpstreamProvider)[keyof typeof UpstreamProvider];
 

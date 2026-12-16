@@ -21,13 +21,15 @@ import {
 import { RaiderIoApiError } from '../raiderio/http/raiderio-api.error.js';
 import { MplusSpecRepresentationService } from '../mplus-representation/mplus-spec-representation.service.js';
 import { MplusCutoffsService } from '../mplus-season/mplus-cutoffs.service.js';
+import { MplusRewardsService } from '../mplus-season/mplus-rewards.service.js';
 import {
   MplusSeasonService,
   type ResolvedMplusSeason,
 } from '../mplus-season/mplus-season.service.js';
+import type { MplusSeasonDocument } from '../mplus-season/entities/mplus-season.entity.js';
 import type { MplusAffixDocument } from './entities/mplus-affix.entity.js';
 import type { MplusRunDocument } from './entities/mplus-run.entity.js';
-import { MplusCharacterAccumulator, toAffixDocument, toRunDocument } from './mplus.mapper.js';
+import { foldRankings, MplusCharacterAccumulator } from './mplus.mapper.js';
 import { MplusRepository } from './mplus.repository.js';
 
 /** What one region's pass achieved. */
@@ -131,6 +133,7 @@ export class MplusService {
     private readonly budget: RaiderIoBudget,
     private readonly representation: MplusSpecRepresentationService,
     private readonly cutoffs: MplusCutoffsService,
+    private readonly rewards: MplusRewardsService,
   ) {
     this.regions = byRegionPriority(config.get('RAIDERIO_REGIONS', { infer: true }));
     this.concurrency = config.get('RAIDERIO_CONCURRENCY', { infer: true });
@@ -246,11 +249,12 @@ export class MplusService {
     // region rolled would discard a season before the archive had read it.
 
     const seasons = Object.fromEntries(results.map((result) => [result.region, result.season]));
-    await this.refreshCoverage(regions.map((region) => resolution.get(region)!));
-    await this.recordRepresentation(Object.values(seasons));
-    await this.recordCutoffs(
-      new Map(results.map((result) => [result.region, result.season] as const)),
-    );
+    // Side by side: coverage writes the characters, the figures read the runs,
+    // Raider.io and Blizzard. Neither throws, so neither is left running.
+    await Promise.all([
+      this.refreshCoverage(regions.map((region) => resolution.get(region)!)),
+      this.recordFigures(new Map(results.map((result) => [result.region, result.season] as const))),
+    ]);
     const durationMs = Date.now() - startedAt.getTime();
     const requests = this.budget.spent(RaiderIoConsumer.Mplus) - requestsBefore;
     const summary: MplusSweepResult = {
@@ -467,16 +471,7 @@ export class MplusService {
         // than the page cap.
         if (page.rankings.length === 0) exhausted = true;
 
-        for (const ranking of page.rankings) {
-          runs.push(toRunDocument(ranking, region, fetchedAt));
-          accumulator.add(ranking, fetchedAt);
-
-          for (const modifier of ranking.run.weekly_modifiers) {
-            if (!affixes.has(modifier.id)) {
-              affixes.set(modifier.id, toAffixDocument(modifier, fetchedAt));
-            }
-          }
-        }
+        foldRankings(page.rankings, region, fetchedAt, { runs, affixes, accumulator });
       }
 
       // Affixes before the runs that reference them, so a reader following an
@@ -512,41 +507,56 @@ export class MplusService {
   }
 
   /**
-   * Recomputes spec representation for the seasons this pass read.
+   * The figures recorded beside the runs of the seasons this pass read: spec
+   * representation, cutoffs and rewards. Each step fails on its own and never
+   * fails the pass — the runs just ingested are correct either way, and the
+   * next pass records again. Independent of each other (representation writes
+   * its own collection; cutoffs and rewards set different fields of a season),
+   * so they run side by side; none throws, so none outlives the pass.
    *
-   * After a pass that stopped early too: the figures describe what is stored,
-   * and a partial pass leaves the stored board as it was plus what was read.
-   * Never fails the pass — the runs just ingested are correct either way, and
-   * the next pass recomputes.
+   * The catalogue is read once here, after the runs, and shared by all three:
+   * each skips a season the archive holds everywhere, and a marker the archive
+   * set while this pass ran must be seen, so the read taken when the pass began
+   * is not reused.
    */
-  private async recordRepresentation(seasons: string[]): Promise<void> {
-    if (seasons.length === 0) return;
-
-    try {
-      await this.representation.recordLive(seasons);
-    } catch (error) {
-      this.logger.error(
-        `Could not record Mythic+ spec representation: ${describeError(error)}`,
-        errorStack(error),
-      );
-    }
-  }
-
-  /**
-   * Re-reads the title and percentile cutoffs of the seasons this pass read:
-   * one request a region, of a ladder-wide computation this service cannot make
-   * from the top of a board (§5.10). Never fails the pass.
-   */
-  private async recordCutoffs(current: Map<RaiderIoRegion, string>): Promise<void> {
+  private async recordFigures(current: Map<RaiderIoRegion, string>): Promise<void> {
     if (current.size === 0) return;
 
+    let catalogue: MplusSeasonDocument[];
     try {
-      await this.cutoffs.recordLive(current);
+      catalogue = await this.seasons.allSeasons();
     } catch (error) {
       this.logger.error(
-        `Could not read Mythic+ cutoffs: ${describeError(error)}`,
+        `Could not read the Mythic+ catalogue for this pass's figures: ${describeError(error)}`,
         errorStack(error),
       );
+      return;
+    }
+
+    await Promise.all([
+      // After a pass that stopped early too: the figures describe what is
+      // stored, and a partial pass leaves the stored board as it was plus what
+      // was read.
+      this.logFailure('record Mythic+ spec representation', () =>
+        this.representation.recordLive([...current.values()], catalogue),
+      ),
+      // Title and percentile cutoffs: one request a region, of a ladder-wide
+      // computation this service cannot make from the top of a board (§5.10).
+      this.logFailure('read Mythic+ cutoffs', () => this.cutoffs.recordLive(current, catalogue)),
+      // The season's titles and mounts, from Blizzard; re-read every pass, as
+      // Blizzard adds a season's achievements over its first weeks.
+      this.logFailure('read Mythic+ season rewards', () =>
+        this.rewards.recordLive(current, catalogue),
+      ),
+    ]);
+  }
+
+  /** Runs one figures step, logging its failure instead of throwing it. */
+  private async logFailure(what: string, work: () => Promise<unknown>): Promise<void> {
+    try {
+      await work();
+    } catch (error) {
+      this.logger.error(`Could not ${what}: ${describeError(error)}`, errorStack(error));
     }
   }
 

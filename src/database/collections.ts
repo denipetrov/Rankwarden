@@ -94,6 +94,14 @@ export const GUILDS_COLLECTION = 'guilds';
 /** Every boss of every raid, each with the boards of the guilds that killed it first. */
 export const BOSSES_COLLECTION = 'bosses';
 
+// ----------------------------------------------------------- Mounts and gear
+
+/** PvP Vicious mounts, each with the season whose pair it is. */
+export const MOUNTS_COLLECTION = 'mounts';
+
+/** PvP Gladiator and Elite sets, each with its classes and seasons. */
+export const GEAR_COLLECTION = 'gear';
+
 // ------------------------------------------------------------- Infrastructure
 
 /**
@@ -104,6 +112,17 @@ export const QUOTA_WINDOWS_COLLECTION = 'quota_windows';
 
 /** The players and guilds hidden from readers, which every write consults. */
 export const HIDDEN_ENTRIES_COLLECTION = 'hidden_entries';
+
+/**
+ * Which characters belong to which player account, as Soulseeker last said,
+ * which every character write consults for `accountId`.
+ */
+export const ACCOUNT_LINKS_COLLECTION = 'account_links';
+
+// ----------------------------------------------------------------------- News
+
+/** The latest Blizzard posts from the forums' Blue Tracker, at most 500. */
+export const FORUM_POSTS_COLLECTION = 'forum_posts';
 
 /**
  * Every collection above, for anything that has to work over all of them —
@@ -133,6 +152,10 @@ export const ALL_COLLECTIONS: readonly string[] = [
   RAIDS_COLLECTION,
   GUILDS_COLLECTION,
   BOSSES_COLLECTION,
+  MOUNTS_COLLECTION,
+  GEAR_COLLECTION,
   QUOTA_WINDOWS_COLLECTION,
   HIDDEN_ENTRIES_COLLECTION,
+  ACCOUNT_LINKS_COLLECTION,
+  FORUM_POSTS_COLLECTION,
 ];

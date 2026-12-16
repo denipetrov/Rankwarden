@@ -280,15 +280,17 @@ describe('validateEnv — Mythic+', () => {
     expect(issues({ RAIDERIO_REQUESTS_PER_SECOND: '15' })).toEqual([]);
   });
 
-  it('rejects a pass longer than its interval, but only while the pass is on', () => {
-    // 1,001 pages of each of eight dungeon boards in five regions is 40,040
-    // pages, at 14 a second about 48 minutes.
-    const tooShort = { ...key, MPLUS_INTERVAL_MS: '60000' };
+  it('leaves the Mythic+ cadence to the pass, which knows how many dungeons a season has', () => {
+    // A season's dungeon count comes from Raider.io's catalogue at runtime, so
+    // the configuration cannot be judged against it; readiness does that.
+    expect(issues({ ...key, MPLUS_ENABLED: 'true', MPLUS_INTERVAL_MS: '60000' })).toEqual([]);
+  });
 
-    expect(issues({ ...tooShort, MPLUS_ENABLED: 'true' })).toEqual([
-      expect.stringMatching(/MPLUS_INTERVAL_MS: a pass is 40040 pages, .* about 48 minutes/),
+  it('refuses a news wait that would overlap the next run', () => {
+    expect(issues({ NEWS_INTERVAL_MS: '3600000', NEWS_WAIT_FOR_IDLE_MS: '3600000' })).toEqual([
+      expect.stringMatching(/NEWS_WAIT_FOR_IDLE_MS: must be below NEWS_INTERVAL_MS \(3600000\)/),
     ]);
-    expect(issues(tooShort), 'nothing to keep a cadence for').toEqual([]);
+    expect(issues({})).toEqual([]);
   });
 });
 

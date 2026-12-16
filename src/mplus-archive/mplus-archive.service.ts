@@ -9,11 +9,7 @@ import { mapWithConcurrency } from '../common/utils/concurrency.js';
 import { describeError, errorStack } from '../common/utils/errors.js';
 import type { Env } from '../config/env.schema.js';
 import type { MplusAffixDocument } from '../mplus/entities/mplus-affix.entity.js';
-import {
-  MplusCharacterAccumulator,
-  toAffixDocument,
-  toRunDocument,
-} from '../mplus/mplus.mapper.js';
+import { foldRankings, MplusCharacterAccumulator } from '../mplus/mplus.mapper.js';
 import { MplusRepository } from '../mplus/mplus.repository.js';
 import { RaiderIoApiError } from '../raiderio/http/raiderio-api.error.js';
 import { MythicPlusApi } from '../raiderio/mythic-plus.api.js';
@@ -26,6 +22,7 @@ import type {
 import { MplusSpecRepresentationService } from '../mplus-representation/mplus-spec-representation.service.js';
 import { MplusCatalogueRepository } from '../mplus-season/mplus-catalogue.repository.js';
 import { MplusCutoffsService } from '../mplus-season/mplus-cutoffs.service.js';
+import { MplusRewardsService } from '../mplus-season/mplus-rewards.service.js';
 import {
   MplusCatalogueService,
   type CatalogueRefresh,
@@ -129,6 +126,7 @@ export class MplusArchiveService {
     private readonly budget: RaiderIoBudget,
     private readonly representation: MplusSpecRepresentationService,
     private readonly cutoffs: MplusCutoffsService,
+    private readonly rewards: MplusRewardsService,
   ) {
     this.regions = config.get('RAIDERIO_REGIONS', { infer: true });
     this.pages = config.get('MPLUS_ARCHIVE_PAGES', { infer: true });
@@ -169,11 +167,15 @@ export class MplusArchiveService {
   private async runBacklog(): Promise<MplusArchiveTickResult> {
     const catalogue = await this.catalogue.refreshIfDue();
     const results: MplusSeasonArchiveResult[] = [];
-    // Seasons that did not finish this tick. Without it an `incomplete` season
-    // is handed straight back by `pendingSeasons` and retried in a loop until
-    // the archive's share of every minute is spent on the one season that keeps
-    // failing — the trap the PvP archive's `failedThisTick` exists for.
+    // Each season is attempted at most once a tick, so the catalogue is read
+    // once before the backlog and once after it, not after every season. Without
+    // the skip, a season attempted would be handed straight back by
+    // `pendingSeasons` from the read taken before its marker was written — and
+    // an `incomplete` one retried in a loop until the archive's share of every
+    // minute was spent on the one season that keeps failing, the trap the PvP
+    // archive's `failedThisTick` exists for.
     const skip = new Set<string>();
+    let seasons = await this.seasons.allSeasons();
     let stoppedEarly: string | null = null;
 
     for (;;) {
@@ -182,7 +184,7 @@ export class MplusArchiveService {
         break;
       }
 
-      const [next] = pendingSeasons(await this.seasons.allSeasons(), {
+      const [next] = pendingSeasons(seasons, {
         now: new Date(),
         regions: this.regions,
         skip,
@@ -191,18 +193,20 @@ export class MplusArchiveService {
 
       const result = await this.archiveSeason(next);
       results.push(result);
+      skip.add(next.slug);
 
       if (result.outcome === 'yielded') {
         stoppedEarly = result.reason;
         break;
       }
-
-      if (result.outcome === 'incomplete') skip.add(next.slug);
     }
 
-    await this.backfillRepresentation();
+    // The markers this tick wrote, for the figures and the count still owed.
+    if (results.length > 0) seasons = await this.seasons.allSeasons();
 
-    const pending = pendingSeasons(await this.seasons.allSeasons(), {
+    await this.backfillRepresentation(seasons);
+
+    const pending = pendingSeasons(seasons, {
       now: new Date(),
       regions: this.regions,
     }).length;
@@ -340,6 +344,8 @@ export class MplusArchiveService {
       // The season's own cutoffs, once per region: Raider.io's computation over
       // the whole ladder, which the archived top of each board cannot give.
       await this.recordFigures('cutoffs', () => this.cutoffs.recordSeason(season));
+      // Its titles and mounts, from Blizzard, read once as the season settles.
+      await this.recordFigures('rewards', () => this.rewards.recordSeason(season));
     }
 
     result.outcome =
@@ -491,16 +497,7 @@ export class MplusArchiveService {
         entry.pagesFetched += 1;
         if (data.rankings.length === 0) exhausted = true;
 
-        for (const ranking of data.rankings) {
-          runs.push(toRunDocument(ranking, region, archivedAt));
-          accumulator.add(ranking, archivedAt);
-
-          for (const modifier of ranking.run.weekly_modifiers) {
-            if (!affixes.has(modifier.id)) {
-              affixes.set(modifier.id, toAffixDocument(modifier, archivedAt));
-            }
-          }
-        }
+        foldRankings(data.rankings, region, archivedAt, { runs, affixes, accumulator });
       }
 
       // Affixes before the runs that reference them, as the live pass does. The
@@ -520,13 +517,18 @@ export class MplusArchiveService {
     return { kind: 'read', entry };
   }
 
-  /** Figures for seasons archived without them. Never fails the tick. */
-  private async backfillRepresentation(): Promise<void> {
+  /**
+   * Figures for seasons archived without them, judged from the catalogue the
+   * tick read. Never fails the tick.
+   */
+  private async backfillRepresentation(seasons: readonly MplusSeasonDocument[]): Promise<void> {
+    const archived = seasons.filter((season) => isArchivedEverywhere(season, this.regions));
+
     // `isFullyCovered` for archived characters written before the flag was:
     // the archive is never rewritten, so nothing else would set it. A no-op
     // once every season matches.
     await this.recordFigures('coverage', async () => {
-      for (const season of await this.seasons.allSeasons()) {
+      for (const season of seasons) {
         const corrected = await this.repository.refreshCoverage(
           season.slug,
           season.dungeonIds?.length ?? 0,
@@ -541,7 +543,7 @@ export class MplusArchiveService {
     });
 
     await this.recordFigures('spec representation', async () => {
-      const filled = await this.representation.backfillArchived();
+      const filled = await this.representation.backfillArchived(seasons);
 
       if (filled.length > 0) {
         this.logger.log(`Recorded Mythic+ spec representation for ${filled.join(', ')}`);
@@ -549,13 +551,18 @@ export class MplusArchiveService {
     });
 
     await this.recordFigures('cutoffs', async () => {
-      const seasons = (await this.seasons.allSeasons()).filter((season) =>
-        isArchivedEverywhere(season, this.regions),
-      );
-      const filled = await this.cutoffs.backfill(seasons);
+      const filled = await this.cutoffs.backfill(archived);
 
       if (filled.length > 0) {
         this.logger.log(`Read Mythic+ cutoffs for ${filled.join(', ')}`);
+      }
+    });
+
+    await this.recordFigures('rewards', async () => {
+      const filled = await this.rewards.backfill(archived);
+
+      if (filled.length > 0) {
+        this.logger.log(`Read Mythic+ season rewards for ${filled.join(', ')}`);
       }
     });
   }

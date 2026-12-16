@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { MongoService } from '../database/mongo.service.js';
 import type { RaiderIoRegion } from '../raiderio/raiderio.constants.js';
 import type { MplusSeasonCutoffs } from './entities/mplus-cutoffs.entity.js';
+import type { MplusSeasonRewards } from './entities/mplus-rewards.entity.js';
 import {
   type MplusDungeonDocument,
   type MplusSeasonArchiveMarker,
@@ -141,6 +142,11 @@ export class MplusCatalogueRepository {
    * the same reason: the catalogue refresh, the archive and the cutoffs all
    * write the same document and must not overwrite each other's half.
    */
+  /** Writes the season's titles and mounts. Field-level, like the cutoffs. */
+  async recordRewards(slug: string, rewards: MplusSeasonRewards): Promise<void> {
+    await this.seasons.updateOne({ slug }, { $set: { rewards } });
+  }
+
   async recordCutoffs(
     slug: string,
     region: RaiderIoRegion,

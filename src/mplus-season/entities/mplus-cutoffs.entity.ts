@@ -1,20 +1,3 @@
-/** Title tiers Raider.io reports cutoffs for, in the order they are stored. */
-export const MPLUS_CUTOFF_TIERS = [
-  'keystoneExplorer',
-  'keystoneConqueror',
-  'keystoneMaster',
-  'keystoneHero',
-  'keystoneLegend',
-  'keystoneMyth',
-] as const;
-
-export type MplusCutoffTierName = (typeof MPLUS_CUTOFF_TIERS)[number];
-
-/** Percentile cutoffs stored: the top 0.1% and the top 1% titles. */
-export const MPLUS_CUTOFF_QUANTILES = ['p999', 'p990'] as const;
-
-export type MplusCutoffQuantileName = (typeof MPLUS_CUTOFF_QUANTILES)[number];
-
 /**
  * One faction at one cutoff.
  *
@@ -76,10 +59,19 @@ export interface MplusSeasonCutoffs {
   status: 'ok' | 'missing' | 'failed' | 'unavailable';
   /** Raider.io's own timestamp for the figures, when it gave one. */
   updatedAt: Date | null;
-  /** Title cutoffs, keyed as Raider.io names them. Absent tiers are left out. */
-  keystones: Partial<Record<MplusCutoffTierName, MplusCutoff>>;
-  /** `p999` is the top 0.1% title, `p990` the top 1%. */
-  quantiles: Partial<Record<MplusCutoffQuantileName, MplusCutoff>>;
+  /**
+   * Title cutoffs, keyed as Raider.io names them (`keystoneExplorer` …
+   * `keystoneMyth`), lowest score first. Whichever tiers the payload carries:
+   * none is listed in code, so a title Raider.io adds is stored as it comes.
+   * Absent tiers are left out.
+   */
+  keystones: Record<string, MplusCutoff>;
+  /**
+   * Percentile cutoffs, keyed as Raider.io names them, highest first: `p999`
+   * is the top 0.1% (a title), `p990` the top 1% (a title), and whatever
+   * else it serves (`p900`, `p750`, `p600` today).
+   */
+  quantiles: Record<string, MplusCutoff>;
   fetchedAt: Date;
   /** Failed attempts so far; 0 once read. */
   attempts: number;

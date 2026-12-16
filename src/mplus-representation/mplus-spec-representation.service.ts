@@ -5,7 +5,6 @@ import type { Env } from '../config/env.schema.js';
 import { MongoService } from '../database/mongo.service.js';
 import { isArchivedEverywhere } from '../mplus-archive/mplus-archive.mapper.js';
 import type { MplusSeasonDocument } from '../mplus-season/entities/mplus-season.entity.js';
-import { MplusCatalogueRepository } from '../mplus-season/mplus-catalogue.repository.js';
 import type { RaiderIoRegion } from '../raiderio/raiderio.constants.js';
 import { type MplusSpecRepresentationDocument } from './entities/mplus-spec-representation.entity.js';
 import {
@@ -54,7 +53,6 @@ export class MplusSpecRepresentationService {
   constructor(
     config: ConfigService<Env, true>,
     private readonly mongo: MongoService,
-    private readonly catalogue: MplusCatalogueRepository,
   ) {
     this.regions = config.get('RAIDERIO_REGIONS', { infer: true });
   }
@@ -68,15 +66,19 @@ export class MplusSpecRepresentationService {
   /**
    * Recomputes the given seasons from the live board. A season the archive
    * already holds everywhere is skipped: its figures are the archive's now.
+   *
+   * `catalogue` is the caller's read of the season catalogue, taken after the
+   * runs were written, so an archive marker set during the pass is seen.
    */
-  async recordLive(seasons: readonly string[]): Promise<number> {
-    const catalogue = new Map(
-      (await this.catalogue.allSeasons()).map((entry) => [entry.slug, entry]),
-    );
+  async recordLive(
+    seasons: readonly string[],
+    catalogue: readonly MplusSeasonDocument[],
+  ): Promise<number> {
+    const bySlug = new Map(catalogue.map((entry) => [entry.slug, entry]));
     let written = 0;
 
     for (const season of new Set(seasons)) {
-      const entry = catalogue.get(season);
+      const entry = bySlug.get(season);
 
       if (entry && isArchivedEverywhere(entry, this.regions)) {
         this.logger.debug(`Mythic+ spec representation of ${season} is archived; left as it is`);
@@ -148,14 +150,14 @@ export class MplusSpecRepresentationService {
    * once — the one time an archived season's figures are recomputed — so it
    * gains the per-dungeon breakdown every other season has.
    */
-  async backfillArchived(): Promise<string[]> {
+  async backfillArchived(catalogue: readonly MplusSeasonDocument[]): Promise<string[]> {
     const recorded = new Set(
       (await this.collection.distinct('season', {
         source: 'archive',
         dungeonId: { $ne: null },
       })) as string[],
     );
-    const missing = (await this.catalogue.allSeasons()).filter(
+    const missing = catalogue.filter(
       (season) =>
         isArchivedEverywhere(season, this.regions) &&
         !recorded.has(season.slug) &&
@@ -192,12 +194,19 @@ export class MplusSpecRepresentationService {
     // Replaced whole, then anything this computation did not write removed — a
     // region or a dungeon no longer present — so the documents for a season
     // always describe one computation. `dungeonId: null` also matches a
-    // document from before the split, which has no such field.
-    for (const document of documents) {
-      await this.collection.replaceOne(
-        { season, region: document.region, dungeonId: document.dungeonId },
-        document,
-        { upsert: true },
+    // document from before the split, which has no such field. One ordered
+    // round trip: a failure stops where it happened, as one at a time did, and
+    // throws before the removal below.
+    if (documents.length > 0) {
+      await this.collection.bulkWrite(
+        documents.map((document) => ({
+          replaceOne: {
+            filter: { season, region: document.region, dungeonId: document.dungeonId },
+            replacement: document,
+            upsert: true,
+          },
+        })),
+        { ordered: true },
       );
     }
     await this.collection.deleteMany({ season, computedAt: { $ne: computedAt } });

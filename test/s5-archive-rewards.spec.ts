@@ -195,10 +195,19 @@ describe('S5 — season rewards', () => {
     await expect(rewardsPass()).resolves.toEqual({ seasons: 1, fetched: 1, failed: 0, pending: 0 });
 
     // No bracket list, no season record, no spec lookup: the ladders the
-    // rewards are placed against come from the archive itself.
-    expect(harness.blizzard.requests.map((request) => request.path)).toEqual([
-      rewardsPath(PARTIAL),
-    ]);
+    // rewards are placed against come from the archive itself. The season's
+    // achievements (titles and mounts) are static data, read beside it.
+    const requests = harness.blizzard.requests;
+    expect(
+      requests
+        .filter((request) => !request.namespace.startsWith('static'))
+        .map((request) => request.path),
+    ).toEqual([rewardsPath(PARTIAL)]);
+    expect(
+      requests
+        .filter((request) => request.namespace.startsWith('static'))
+        .every((request) => /^data\/wow\/(achievement|mount)/.test(request.path)),
+    ).toBe(true);
     expect(stored((await marker(PARTIAL))!.rewards)).toEqual(expectedRewards(PARTIAL));
   });
 
