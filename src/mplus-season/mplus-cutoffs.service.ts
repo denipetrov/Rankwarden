@@ -63,15 +63,17 @@ export class MplusCutoffsService {
    * played, and an answer of "none" or a failure is not final either. A season
    * already archived everywhere is left to the archive's copy, as its
    * representation is, and so is a region the archive has read for good.
+   * `catalogue` is the caller's read of the season catalogue.
    */
-  async recordLive(current: ReadonlyMap<RaiderIoRegion, string>): Promise<number> {
-    const catalogue = new Map(
-      (await this.repository.allSeasons()).map((season) => [season.slug, season]),
-    );
+  async recordLive(
+    current: ReadonlyMap<RaiderIoRegion, string>,
+    catalogue: readonly MplusSeasonDocument[],
+  ): Promise<number> {
+    const bySlug = new Map(catalogue.map((season) => [season.slug, season]));
     let read = 0;
 
     for (const [region, season] of current) {
-      const entry = catalogue.get(season);
+      const entry = bySlug.get(season);
       // Archived everywhere: the figures are final, and the archive read them.
       if (entry && isArchivedEverywhere(entry, this.regions)) continue;
 
@@ -106,8 +108,8 @@ export class MplusCutoffsService {
   /**
    * Reads what the seasons given still owe. Returns the seasons it touched.
    *
-   * Costs one database read when nothing is owed, which is the usual case: a
-   * region is settled the first time it is asked.
+   * Costs nothing when nothing is owed, which is the usual case: a region is
+   * settled the first time it is asked.
    */
   async backfill(seasons: readonly MplusSeasonDocument[]): Promise<string[]> {
     const touched: string[] = [];

@@ -26,6 +26,7 @@ import {
   MplusSeasonService,
   type ResolvedMplusSeason,
 } from '../mplus-season/mplus-season.service.js';
+import type { MplusSeasonDocument } from '../mplus-season/entities/mplus-season.entity.js';
 import type { MplusAffixDocument } from './entities/mplus-affix.entity.js';
 import type { MplusRunDocument } from './entities/mplus-run.entity.js';
 import { MplusCharacterAccumulator, toAffixDocument, toRunDocument } from './mplus.mapper.js';
@@ -249,8 +250,7 @@ export class MplusService {
 
     const seasons = Object.fromEntries(results.map((result) => [result.region, result.season]));
     await this.refreshCoverage(regions.map((region) => resolution.get(region)!));
-    await this.recordRepresentation(Object.values(seasons));
-    await this.recordCutoffs(
+    await this.recordFigures(
       new Map(results.map((result) => [result.region, result.season] as const)),
     );
     const durationMs = Date.now() - startedAt.getTime();
@@ -514,36 +514,45 @@ export class MplusService {
   }
 
   /**
-   * Recomputes spec representation for the seasons this pass read.
+   * The figures recorded beside the runs of the seasons this pass read: spec
+   * representation, cutoffs and rewards. Each step fails on its own and never
+   * fails the pass — the runs just ingested are correct either way, and the
+   * next pass records again.
    *
-   * After a pass that stopped early too: the figures describe what is stored,
-   * and a partial pass leaves the stored board as it was plus what was read.
-   * Never fails the pass — the runs just ingested are correct either way, and
-   * the next pass recomputes.
+   * The catalogue is read once here, after the runs, and shared by all three:
+   * each skips a season the archive holds everywhere, and a marker the archive
+   * set while this pass ran must be seen, so the read taken when the pass began
+   * is not reused.
    */
-  private async recordRepresentation(seasons: string[]): Promise<void> {
-    if (seasons.length === 0) return;
+  private async recordFigures(current: Map<RaiderIoRegion, string>): Promise<void> {
+    if (current.size === 0) return;
 
+    let catalogue: MplusSeasonDocument[];
     try {
-      await this.representation.recordLive(seasons);
+      catalogue = await this.seasons.allSeasons();
+    } catch (error) {
+      this.logger.error(
+        `Could not read the Mythic+ catalogue for this pass's figures: ${describeError(error)}`,
+        errorStack(error),
+      );
+      return;
+    }
+
+    // After a pass that stopped early too: the figures describe what is stored,
+    // and a partial pass leaves the stored board as it was plus what was read.
+    try {
+      await this.representation.recordLive([...current.values()], catalogue);
     } catch (error) {
       this.logger.error(
         `Could not record Mythic+ spec representation: ${describeError(error)}`,
         errorStack(error),
       );
     }
-  }
 
-  /**
-   * Re-reads the title and percentile cutoffs of the seasons this pass read:
-   * one request a region, of a ladder-wide computation this service cannot make
-   * from the top of a board (§5.10). Never fails the pass.
-   */
-  private async recordCutoffs(current: Map<RaiderIoRegion, string>): Promise<void> {
-    if (current.size === 0) return;
-
+    // Title and percentile cutoffs: one request a region, of a ladder-wide
+    // computation this service cannot make from the top of a board (§5.10).
     try {
-      await this.cutoffs.recordLive(current);
+      await this.cutoffs.recordLive(current, catalogue);
     } catch (error) {
       this.logger.error(
         `Could not read Mythic+ cutoffs: ${describeError(error)}`,
@@ -554,7 +563,7 @@ export class MplusService {
     // The season's titles and mounts, from Blizzard; re-read every pass, as
     // Blizzard adds a season's achievements over its first weeks.
     try {
-      await this.rewards.recordLive(current);
+      await this.rewards.recordLive(current, catalogue);
     } catch (error) {
       this.logger.error(
         `Could not read Mythic+ season rewards: ${describeError(error)}`,

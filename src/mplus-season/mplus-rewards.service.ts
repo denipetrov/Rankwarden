@@ -51,12 +51,19 @@ export class MplusRewardsService {
     this.toleranceMs = config.get('MPLUS_REWARDS_PVP_START_TOLERANCE_MS', { infer: true });
   }
 
-  /** Re-reads the rewards of the seasons current in any region. Never settles one. */
-  async recordLive(current: ReadonlyMap<RaiderIoRegion, string>): Promise<number> {
+  /**
+   * Re-reads the rewards of the seasons current in any region. Never settles
+   * one. `catalogue` is the caller's read of the season catalogue.
+   */
+  async recordLive(
+    current: ReadonlyMap<RaiderIoRegion, string>,
+    catalogue: readonly MplusSeasonDocument[],
+  ): Promise<number> {
+    const bySlug = new Map(catalogue.map((season) => [season.slug, season]));
     let read = 0;
 
     for (const slug of new Set(current.values())) {
-      const season = await this.repository.findSeason(slug);
+      const season = bySlug.get(slug);
       if (!season || isArchivedEverywhere(season, this.mplusRegions)) continue;
       if (this.isSettled(season.rewards)) continue;
 

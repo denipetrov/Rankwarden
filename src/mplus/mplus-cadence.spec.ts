@@ -40,6 +40,7 @@ const passWith = (env: Env, coordinator = new IngestionCoordinator()) => {
     {
       ensureCatalogue: vi.fn(async () => undefined),
       observe: vi.fn(async () => regions),
+      allSeasons: vi.fn(async () => []),
       dungeonSlugs: vi.fn(async () => Array.from({ length: 8 }, (_unused, i) => `dungeon-${i}`)),
     } as unknown as MplusSeasonService,
     {
