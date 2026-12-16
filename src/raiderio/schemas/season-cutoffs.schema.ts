@@ -30,28 +30,50 @@ const cutoffEntrySchema = z.object({
 });
 
 /**
- * `mythic-plus/season-cutoffs` for one season and region.
+ * How Raider.io names the two kinds of cutoff in the payload: a title tier is
+ * `keystone<Title>` (`keystoneMaster`, `keystoneMyth`), a percentile is
+ * `p<per-mille>` (`p999` the top 0.1%, `p990` the top 1%). Which tiers and
+ * percentiles exist is read from each payload, never listed here: a title added
+ * in a later season (`keystoneMyth` arrived with Midnight) is stored without a
+ * new build.
+ */
+const TIER_KEY = /^keystone[A-Z]\w*$/;
+const QUANTILE_KEY = /^p\d+$/;
+
+/**
+ * `mythic-plus/season-cutoffs` for one season and region, with its cutoffs
+ * gathered by kind.
  *
- * Deliberately permissive. The payload carries far more than is stored —
- * `p900`, `p750`, `p600`, `graphData`, `allTimed2..29`, per-faction colours —
- * and Raider.io adds keys as titles change (`keystoneMyth` arrived with
- * Midnight). A whole **tier** is `null` for a season that had no such title, so
- * every tier is `nullish` and read as "the season had none".
+ * The payload carries much more than cutoffs — `graphData`, `allTimed2..29`,
+ * per-faction colours, the region — which is ignored. Every key named like a
+ * tier or a percentile must be a cutoff, or `null` for a season that had no
+ * such title; anything else fails the parse, as a malformed known key did when
+ * the keys were listed.
  */
 export const seasonCutoffsSchema = z.object({
   cutoffs: z
-    .object({
-      updatedAt: z.string().nullish(),
-      p999: cutoffEntrySchema.nullish(),
-      p990: cutoffEntrySchema.nullish(),
-      keystoneMyth: cutoffEntrySchema.nullish(),
-      keystoneLegend: cutoffEntrySchema.nullish(),
-      keystoneHero: cutoffEntrySchema.nullish(),
-      keystoneMaster: cutoffEntrySchema.nullish(),
-      keystoneConqueror: cutoffEntrySchema.nullish(),
-      keystoneExplorer: cutoffEntrySchema.nullish(),
-    })
-    .passthrough(),
+    .object({ updatedAt: z.string().nullish() })
+    .catchall(z.unknown())
+    .transform((payload, ctx) => {
+      const tiers: Record<string, SeasonCutoffEntry | null> = {};
+      const quantiles: Record<string, SeasonCutoffEntry | null> = {};
+
+      for (const [key, value] of Object.entries(payload)) {
+        const into = TIER_KEY.test(key) ? tiers : QUANTILE_KEY.test(key) ? quantiles : null;
+        if (!into) continue;
+
+        const entry = cutoffEntrySchema.nullish().safeParse(value);
+        if (!entry.success) {
+          for (const issue of entry.error.issues) {
+            ctx.addIssue({ code: 'custom', message: issue.message, path: [key, ...issue.path] });
+          }
+          continue;
+        }
+        into[key] = entry.data ?? null;
+      }
+
+      return { updatedAt: payload.updatedAt ?? null, tiers, quantiles };
+    }),
 });
 
 export type SeasonCutoffs = z.infer<typeof seasonCutoffsSchema>['cutoffs'];

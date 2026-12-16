@@ -1674,16 +1674,17 @@ cutoffs: {
   us: {
     status: 'ok',                    // | 'missing' | 'failed' | 'unavailable'
     updatedAt: Date,                 // Raider.io's own stamp for the figures
-    keystones: {                     // only the titles the season awarded
+    keystones: {                     // the titles the season awarded, lowest score first
       keystoneExplorer:  { score: 750,  alliance: Band, horde: Band, all: Band },
       keystoneConqueror: { score: 1500, … },
       keystoneMaster:    { score: 2000, … },
       keystoneHero:      { score: 2500, … },
       keystoneLegend:    { score: 3000, … },   // Dragonflight onwards
       keystoneMyth:      { score: 3500, … } }, // Midnight onwards
-    quantiles: {                     // the two title percentiles
-      p999: { score: null, alliance: Band, horde: Band, all: Band },   // top 0.1%
-      p990: { … } },                                                   // top 1%
+    quantiles: {                     // every percentile served, highest first
+      p999: { score: null, alliance: Band, horde: Band, all: Band },   // top 0.1% (title)
+      p990: { … },                                                     // top 1% (title)
+      p900: { … }, p750: { … }, p600: { … } },
     fetchedAt: Date, attempts: 0, lastError? } }
 
 // Band: { quantile, minScore, populationCount, populationFraction, totalPopulation }
@@ -1703,8 +1704,14 @@ means anything.
 **A tier absent means the season had no such title**, in that region. Raider.io reports it as
 `null` and it is dropped, so a reader never has to tell "not awarded" from "not read":
 `keystoneMyth` is null before Midnight, `keystoneLegend` before Dragonflight, and Taiwan's
-`season-sl-4` has no Hero, Legend or Myth cutoff at all. The payload carries far more —
-`p900`, `p750`, `p600`, `graphData`, `allTimed2..29`, faction colours — none of which is kept.
+`season-sl-4` has no Hero, Legend or Myth cutoff at all.
+
+**No tier or percentile is named in code.** The schema gathers every `keystone<Title>` key as
+a tier and every `p<per-mille>` key as a percentile, so a title Raider.io adds (as
+`keystoneMyth` arrived with Midnight) is stored without a new build; a key of either pattern
+that is not shaped like a cutoff fails the parse. Tiers are stored lowest `score` first,
+percentiles highest first. The rest of the payload — `graphData`, `allTimed2..29`, faction
+colours, `bracketDungeonLevels` — is not kept.
 
 **Live seasons move; finished ones do not.** The live pass re-reads the current season's
 regions on **every** pass (five requests, §4.6), whatever the last answer was: a 404 in a

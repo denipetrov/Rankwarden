@@ -3,14 +3,10 @@ import type {
   SeasonCutoffEntry,
   SeasonCutoffs,
 } from '../raiderio/schemas/season-cutoffs.schema.js';
-import {
-  MPLUS_CUTOFF_QUANTILES,
-  MPLUS_CUTOFF_TIERS,
-  type MplusCutoff,
-  type MplusCutoffBand,
-  type MplusCutoffQuantileName,
-  type MplusCutoffTierName,
-  type MplusSeasonCutoffs,
+import type {
+  MplusCutoff,
+  MplusCutoffBand,
+  MplusSeasonCutoffs,
 } from './entities/mplus-cutoffs.entity.js';
 
 function toBand(band: SeasonCutoffBand | null | undefined): MplusCutoffBand | null {
@@ -57,32 +53,43 @@ function toDate(value: string | null | undefined): Date | null {
 }
 
 /**
+ * The cutoffs of one kind that the season awarded, in the order given, each
+ * under its own name. Tiers the season did not award are left out entirely
+ * (see `MplusSeasonCutoffs`).
+ */
+function awarded(
+  entries: Record<string, SeasonCutoffEntry | null>,
+  order: (left: [string, MplusCutoff], right: [string, MplusCutoff]) => number,
+): Record<string, MplusCutoff> {
+  const kept = Object.entries(entries).flatMap(([name, entry]) => {
+    const cutoff = toCutoff(entry);
+    return cutoff ? [[name, cutoff] as [string, MplusCutoff]] : [];
+  });
+
+  return Object.fromEntries(kept.sort(order));
+}
+
+/** The per-mille a percentile is named by: `p999` → 999. */
+const perMille = (name: string) => Number(name.slice(1));
+
+/**
  * The cutoffs a season and region are stored with.
  *
- * Only the tiers and the two percentiles worth keeping: the payload also
- * carries `p900`, `p750`, `p600`, `graphData` and a count of every timed key
- * from +2 to +29, none of which a board needs. Tiers the season did not award
- * are left out entirely (see `MplusSeasonCutoffs`).
+ * Every title tier and every percentile the payload carries, as the schema
+ * gathered them by name: none is listed here. Tiers go lowest score first
+ * (Explorer … Myth, a tier with no score last), percentiles highest first
+ * (`p999`, `p990`, …). The rest of the payload (`graphData`, the count of
+ * every timed key from +2 to +29) is not stored.
  */
 export function toSeasonCutoffs(cutoffs: SeasonCutoffs, fetchedAt: Date): MplusSeasonCutoffs {
-  const keystones: Partial<Record<MplusCutoffTierName, MplusCutoff>> = {};
-  const quantiles: Partial<Record<MplusCutoffQuantileName, MplusCutoff>> = {};
-
-  for (const tier of MPLUS_CUTOFF_TIERS) {
-    const cutoff = toCutoff(cutoffs[tier]);
-    if (cutoff) keystones[tier] = cutoff;
-  }
-
-  for (const quantile of MPLUS_CUTOFF_QUANTILES) {
-    const cutoff = toCutoff(cutoffs[quantile]);
-    if (cutoff) quantiles[quantile] = cutoff;
-  }
-
   return {
     status: 'ok',
     updatedAt: toDate(cutoffs.updatedAt),
-    keystones,
-    quantiles,
+    keystones: awarded(
+      cutoffs.tiers,
+      ([, left], [, right]) => (left.score ?? Infinity) - (right.score ?? Infinity),
+    ),
+    quantiles: awarded(cutoffs.quantiles, ([left], [right]) => perMille(right) - perMille(left)),
     fetchedAt,
     attempts: 0,
   };

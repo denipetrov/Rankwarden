@@ -792,8 +792,8 @@ export class MplusWorld {
    *
    * Reproduces the two shapes that matter. A tier the season did not award is
    * `null` — `keystoneMyth` is, for every season before Midnight — and the
-   * payload carries far more than is stored, so the extra keys are here to be
-   * ignored.
+   * payload carries more than cutoffs (graphData, allTimed counts), so the
+   * extra keys are here to be ignored.
    */
   cutoffs(season: string, region: string): unknown {
     const base = (this.cutoffBase[season] ?? 3_000) + this.regions.indexOf(region) * 10;
@@ -820,7 +820,7 @@ export class MplusWorld {
         region: { name: region.toUpperCase(), slug: region, short_name: region.toUpperCase() },
         p999: entry(base, 0.999),
         p990: entry(base - 300, 0.99),
-        // Stored figures stop here; the rest is payload the mapper drops.
+        // Every percentile is stored, whatever Raider.io serves.
         p900: entry(base - 600, 0.9),
         p750: entry(base - 900, 0.75),
         graphData: [{ x: 1, y: 2 }],
