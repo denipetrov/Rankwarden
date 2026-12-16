@@ -204,38 +204,44 @@ export class LeaderboardService {
     }
   }
 
-  /** Resolves the active season per region and expands it into region x bracket jobs. */
+  /**
+   * Resolves the active season per region and expands it into region x bracket
+   * jobs. Regions side by side: each one's season and brackets are its own, and
+   * each failure is caught here. The jobs keep region order.
+   */
   private async buildJobs(): Promise<{ region: Region; bracket: Bracket; seasonId: number }[]> {
-    const jobs: { region: Region; bracket: Bracket; seasonId: number }[] = [];
+    const perRegion = await Promise.all(this.regions.map((region) => this.regionJobs(region)));
 
-    for (const region of this.regions) {
-      try {
-        const seasonId = await this.seasons.refresh(region);
-        // Ask Blizzard which brackets exist rather than hardcoding them; the set
-        // grows with every new specialisation.
-        const brackets = await this.pvpApi.getBrackets(region, seasonId);
-        const ingestable = brackets.filter(isIngestableBracket);
+    return perRegion.flat();
+  }
 
-        if (ingestable.length !== brackets.length) {
-          this.logger.debug(
-            `${region}: skipping ${brackets.length - ingestable.length} aggregate brackets`,
-          );
-        }
+  private async regionJobs(
+    region: Region,
+  ): Promise<{ region: Region; bracket: Bracket; seasonId: number }[]> {
+    try {
+      const seasonId = await this.seasons.refresh(region);
+      // Ask Blizzard which brackets exist rather than hardcoding them; the set
+      // grows with every new specialisation.
+      const brackets = await this.pvpApi.getBrackets(region, seasonId);
+      const ingestable = brackets.filter(isIngestableBracket);
 
-        for (const bracket of ingestable) {
-          jobs.push({ region, bracket, seasonId });
-        }
-      } catch (error) {
-        // The stack, not the Error: Logger.error takes a string second
-        // argument, and this is one of the outermost handlers in the service.
-        this.logger.error(
-          `Could not resolve brackets for ${region}: ${describeError(error)}`,
-          errorStack(error),
+      if (ingestable.length !== brackets.length) {
+        this.logger.debug(
+          `${region}: skipping ${brackets.length - ingestable.length} aggregate brackets`,
         );
       }
-    }
 
-    return jobs;
+      return ingestable.map((bracket) => ({ region, bracket, seasonId }));
+    } catch (error) {
+      // The stack, not the Error: Logger.error takes a string second
+      // argument, and this is one of the outermost handlers in the service.
+      this.logger.error(
+        `Could not resolve brackets for ${region}: ${describeError(error)}`,
+        errorStack(error),
+      );
+
+      return [];
+    }
   }
 
   private async ingestBracket(

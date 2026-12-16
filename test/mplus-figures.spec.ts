@@ -146,13 +146,29 @@ describe('Mythic+ figures: representation and cutoffs', () => {
     expect((await cutoffsOf(LIVE, 'eu'))?.status).toBe('ok');
   });
 
+  /**
+   * The US region's next two cutoffs writes refused: once for the result, once
+   * for the failure record written in its place — the second is what escapes
+   * `record`. By region rather than by call order, since regions are read side
+   * by side; every other write goes through.
+   */
+  function refuseCutoffsWrites(): void {
+    const repository = app.app.get(MplusCatalogueRepository);
+    const recordCutoffs = repository.recordCutoffs.bind(repository);
+    let refusals = 2;
+
+    vi.spyOn(repository, 'recordCutoffs').mockImplementation(async (season, region, cutoffs) => {
+      if (region === 'us' && refusals > 0) {
+        refusals -= 1;
+        throw new Error('cutoffs write refused');
+      }
+      return recordCutoffs(season, region, cutoffs);
+    });
+  }
+
   it('M8.4b cutoffs that cannot be written never fail the pass', async () => {
     await plantStaleRun();
-    // Twice: once for the result, once for the failure record written in its
-    // place — the second is what escapes `record` and reaches the pass.
-    vi.spyOn(app.app.get(MplusCatalogueRepository), 'recordCutoffs')
-      .mockRejectedValueOnce(new Error('cutoffs write refused'))
-      .mockRejectedValueOnce(new Error('cutoffs write refused'));
+    refuseCutoffsWrites();
 
     const result = await pass();
 
@@ -190,9 +206,7 @@ describe('Mythic+ figures: representation and cutoffs', () => {
   });
 
   it('M8.4c cutoffs that cannot be written never fail the archive tick, and the backfill heals it', async () => {
-    vi.spyOn(app.app.get(MplusCatalogueRepository), 'recordCutoffs')
-      .mockRejectedValueOnce(new Error('cutoffs write refused'))
-      .mockRejectedValueOnce(new Error('cutoffs write refused'));
+    refuseCutoffsWrites();
 
     const tick = await app.app.get(MplusArchiveService).archiveBacklog();
 

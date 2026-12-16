@@ -70,7 +70,7 @@ export class MplusCutoffsService {
     catalogue: readonly MplusSeasonDocument[],
   ): Promise<number> {
     const bySlug = new Map(catalogue.map((season) => [season.slug, season]));
-    let read = 0;
+    const owed: [RaiderIoRegion, string, MplusSeasonCutoffs | undefined][] = [];
 
     for (const [region, season] of current) {
       const entry = bySlug.get(season);
@@ -80,10 +80,16 @@ export class MplusCutoffsService {
       const stored = entry?.cutoffs?.[region];
       if (this.isSettled(stored)) continue;
 
-      if (await this.record(season, region, stored, false)) read += 1;
+      owed.push([region, season, stored]);
     }
 
-    return read;
+    return this.recordAll(
+      owed.map(
+        ([region, season, stored]) =>
+          () =>
+            this.record(season, region, stored, false),
+      ),
+    );
   }
 
   /**
@@ -93,16 +99,24 @@ export class MplusCutoffsService {
    * archived before this existed or left with a region outstanding.
    */
   async recordSeason(season: MplusSeasonDocument): Promise<number> {
-    let read = 0;
+    return this.recordAll(
+      this.regions
+        .filter((region) => !this.isSettled(season.cutoffs?.[region]))
+        .map((region) => () => this.record(season.slug, region, season.cutoffs?.[region], true)),
+    );
+  }
 
-    for (const region of this.regions) {
-      const stored = season.cutoffs?.[region];
-      if (this.isSettled(stored)) continue;
+  /**
+   * Regions side by side: each is one request and writes only its own
+   * `cutoffs.<region>`. Every region finishes before a failure is thrown, so
+   * none outlives the caller. Returns how many were read.
+   */
+  private async recordAll(regions: (() => Promise<boolean>)[]): Promise<number> {
+    const outcomes = await Promise.allSettled(regions.map((record) => record()));
+    const failed = outcomes.find((outcome) => outcome.status === 'rejected');
+    if (failed) throw failed.reason;
 
-      if (await this.record(season.slug, region, stored, true)) read += 1;
-    }
-
-    return read;
+    return outcomes.filter((outcome) => outcome.status === 'fulfilled' && outcome.value).length;
   }
 
   /**

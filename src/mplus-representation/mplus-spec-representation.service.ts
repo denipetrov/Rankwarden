@@ -194,12 +194,19 @@ export class MplusSpecRepresentationService {
     // Replaced whole, then anything this computation did not write removed — a
     // region or a dungeon no longer present — so the documents for a season
     // always describe one computation. `dungeonId: null` also matches a
-    // document from before the split, which has no such field.
-    for (const document of documents) {
-      await this.collection.replaceOne(
-        { season, region: document.region, dungeonId: document.dungeonId },
-        document,
-        { upsert: true },
+    // document from before the split, which has no such field. One ordered
+    // round trip: a failure stops where it happened, as one at a time did, and
+    // throws before the removal below.
+    if (documents.length > 0) {
+      await this.collection.bulkWrite(
+        documents.map((document) => ({
+          replaceOne: {
+            filter: { season, region: document.region, dungeonId: document.dungeonId },
+            replacement: document,
+            upsert: true,
+          },
+        })),
+        { ordered: true },
       );
     }
     await this.collection.deleteMany({ season, computedAt: { $ne: computedAt } });

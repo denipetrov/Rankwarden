@@ -249,10 +249,12 @@ export class MplusService {
     // region rolled would discard a season before the archive had read it.
 
     const seasons = Object.fromEntries(results.map((result) => [result.region, result.season]));
-    await this.refreshCoverage(regions.map((region) => resolution.get(region)!));
-    await this.recordFigures(
-      new Map(results.map((result) => [result.region, result.season] as const)),
-    );
+    // Side by side: coverage writes the characters, the figures read the runs,
+    // Raider.io and Blizzard. Neither throws, so neither is left running.
+    await Promise.all([
+      this.refreshCoverage(regions.map((region) => resolution.get(region)!)),
+      this.recordFigures(new Map(results.map((result) => [result.region, result.season] as const))),
+    ]);
     const durationMs = Date.now() - startedAt.getTime();
     const requests = this.budget.spent(RaiderIoConsumer.Mplus) - requestsBefore;
     const summary: MplusSweepResult = {
@@ -517,7 +519,9 @@ export class MplusService {
    * The figures recorded beside the runs of the seasons this pass read: spec
    * representation, cutoffs and rewards. Each step fails on its own and never
    * fails the pass — the runs just ingested are correct either way, and the
-   * next pass records again.
+   * next pass records again. Independent of each other (representation writes
+   * its own collection; cutoffs and rewards set different fields of a season),
+   * so they run side by side; none throws, so none outlives the pass.
    *
    * The catalogue is read once here, after the runs, and shared by all three:
    * each skips a season the archive holds everywhere, and a marker the archive
@@ -538,37 +542,30 @@ export class MplusService {
       return;
     }
 
-    // After a pass that stopped early too: the figures describe what is stored,
-    // and a partial pass leaves the stored board as it was plus what was read.
-    try {
-      await this.representation.recordLive([...current.values()], catalogue);
-    } catch (error) {
-      this.logger.error(
-        `Could not record Mythic+ spec representation: ${describeError(error)}`,
-        errorStack(error),
-      );
-    }
+    await Promise.all([
+      // After a pass that stopped early too: the figures describe what is
+      // stored, and a partial pass leaves the stored board as it was plus what
+      // was read.
+      this.logFailure('record Mythic+ spec representation', () =>
+        this.representation.recordLive([...current.values()], catalogue),
+      ),
+      // Title and percentile cutoffs: one request a region, of a ladder-wide
+      // computation this service cannot make from the top of a board (§5.10).
+      this.logFailure('read Mythic+ cutoffs', () => this.cutoffs.recordLive(current, catalogue)),
+      // The season's titles and mounts, from Blizzard; re-read every pass, as
+      // Blizzard adds a season's achievements over its first weeks.
+      this.logFailure('read Mythic+ season rewards', () =>
+        this.rewards.recordLive(current, catalogue),
+      ),
+    ]);
+  }
 
-    // Title and percentile cutoffs: one request a region, of a ladder-wide
-    // computation this service cannot make from the top of a board (§5.10).
+  /** Runs one figures step, logging its failure instead of throwing it. */
+  private async logFailure(what: string, work: () => Promise<unknown>): Promise<void> {
     try {
-      await this.cutoffs.recordLive(current, catalogue);
+      await work();
     } catch (error) {
-      this.logger.error(
-        `Could not read Mythic+ cutoffs: ${describeError(error)}`,
-        errorStack(error),
-      );
-    }
-
-    // The season's titles and mounts, from Blizzard; re-read every pass, as
-    // Blizzard adds a season's achievements over its first weeks.
-    try {
-      await this.rewards.recordLive(current, catalogue);
-    } catch (error) {
-      this.logger.error(
-        `Could not read Mythic+ season rewards: ${describeError(error)}`,
-        errorStack(error),
-      );
+      this.logger.error(`Could not ${what}: ${describeError(error)}`, errorStack(error));
     }
   }
 

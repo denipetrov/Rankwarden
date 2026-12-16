@@ -12,6 +12,7 @@ import type {
   JournalInstance,
   JournalRef,
 } from '../blizzard/schemas/journal.schema.js';
+import { mapWithConcurrency } from '../common/utils/concurrency.js';
 import type { Env } from '../config/env.schema.js';
 import type { SeasonAchievement } from '../rewards/season-achievement.entity.js';
 import { distinctRewards, toSeasonAchievement } from '../rewards/season-achievements.js';
@@ -41,14 +42,15 @@ export interface RaidRewardsResult {
 
 /**
  * Everything one run reads more than once, read once: the Adventure Guide,
- * each boss's loot, the mount items, each achievement.
+ * each boss's loot, the mount items, each achievement. Reads are kept as
+ * promises, so two reads of one id at the same moment share a request.
  */
 class RunCache {
   journalRaids?: JournalRef[];
-  readonly instances = new Map<number, JournalInstance | null>();
-  readonly encounters = new Map<number, JournalEncounter | null>();
+  readonly instances = new Map<number, Promise<JournalInstance | null>>();
+  readonly encounters = new Map<number, Promise<JournalEncounter | null>>();
   mountItems?: Set<number>;
-  readonly achievements = new Map<number, Achievement | null>();
+  readonly achievements = new Map<number, Promise<Achievement | null>>();
 }
 
 /**
@@ -78,6 +80,12 @@ class RunCache {
 export class RaidRewardsService {
   private readonly logger = new RunLogger(RaidRewardsService.name);
   private readonly region: Region;
+  /**
+   * Requests in flight for each of the two halves of a raid's read (its
+   * achievements, its mounts), which run side by side: half the sweep's
+   * `BLIZZARD_CONCURRENCY` each, so the two together stay within it.
+   */
+  private readonly concurrency: number;
   private running = false;
 
   constructor(
@@ -89,6 +97,10 @@ export class RaidRewardsService {
     private readonly repository: RaidRewardsRepository,
   ) {
     this.region = config.get('BLIZZARD_REGIONS', { infer: true })[0];
+    this.concurrency = Math.max(
+      1,
+      Math.floor(config.get('BLIZZARD_CONCURRENCY', { infer: true }) / 2),
+    );
   }
 
   get isRunning(): boolean {
@@ -151,17 +163,26 @@ export class RaidRewardsService {
     }
 
     const bosses = instances.flatMap((instance) => instance.encounters);
-    const index = await this.achievementsApi.getAchievementIndex(this.region);
+    const [index, mountIndex] = await Promise.all([
+      this.achievementsApi.getAchievementIndex(this.region),
+      this.achievementsApi.getMountIndex(this.region),
+    ]);
+    // Independent halves. Both are awaited before either's failure is thrown,
+    // so no read outlives the run that started it.
+    const [achievements, mounts] = await settled([
+      this.achievementsOf(instances, bosses, index, mountIndex, cache),
+      this.mountsOf(raid, bosses, mountIndex, cache),
+    ]);
 
     return {
       status: 'ok',
       journalInstanceIds: instances.map((instance) => instance.id),
-      achievements: await this.achievementsOf(instances, bosses, index, cache),
+      achievements,
       feats: raidFeats(
         index,
         bosses.map((boss) => boss.name),
       ),
-      mounts: await this.mountsOf(raid, bosses, cache),
+      mounts,
       fetchedAt: now,
       finalised: raidHasEnded(raid.ends, now),
     };
@@ -175,30 +196,36 @@ export class RaidRewardsService {
     if (ids.length === 0) {
       // No name matched: a tier listed as one raid. Its bosses need every
       // Adventure Guide raid's, read once a run.
-      const all = [];
-      for (const ref of refs) {
-        const instance = await this.instance(ref.id, cache);
-        if (instance) all.push(instance);
-      }
-      ids = journalInstancesFor(raid, all);
+      ids = journalInstancesFor(
+        raid,
+        await this.instances(
+          refs.map((ref) => ref.id),
+          cache,
+        ),
+      );
     }
 
-    const instances = [];
-    for (const id of ids) {
-      const instance = await this.instance(id, cache);
-      if (instance) instances.push(instance);
-    }
+    return this.instances(ids, cache);
+  }
 
-    return instances;
+  /** The Adventure Guide raids of these ids that Blizzard serves, in order. */
+  private async instances(ids: readonly number[], cache: RunCache): Promise<JournalInstance[]> {
+    const read = await mapWithConcurrency(ids, this.concurrency, (id) => this.instance(id, cache));
+    return read.filter((instance): instance is JournalInstance => instance !== null);
   }
 
   /** Every raid of every expansion in the Adventure Guide, by id and name. */
   private async journalRaids(cache: RunCache): Promise<JournalRef[]> {
     if (cache.journalRaids) return cache.journalRaids;
 
+    const tiers = await this.journal.getExpansionIndex(this.region);
+    const expansions = await mapWithConcurrency(tiers, this.concurrency, (tier) =>
+      this.journal.getExpansion(this.region, tier.id),
+    );
+    // In index order, as one at a time read them: a raid listed by two
+    // expansions keeps the later one's entry.
     const raids = new Map<number, JournalRef>();
-    for (const tier of await this.journal.getExpansionIndex(this.region)) {
-      const expansion = await this.journal.getExpansion(this.region, tier.id);
+    for (const expansion of expansions) {
       for (const raid of expansion?.raids ?? []) raids.set(raid.id, raid);
     }
     cache.journalRaids = [...raids.values()];
@@ -206,59 +233,72 @@ export class RaidRewardsService {
     return cache.journalRaids;
   }
 
-  private async instance(id: number, cache: RunCache): Promise<JournalInstance | null> {
-    if (!cache.instances.has(id)) {
-      cache.instances.set(id, await this.journal.getInstance(this.region, id));
+  private instance(id: number, cache: RunCache): Promise<JournalInstance | null> {
+    let read = cache.instances.get(id);
+    if (!read) {
+      read = this.journal.getInstance(this.region, id);
+      cache.instances.set(id, read);
     }
-    return cache.instances.get(id)!;
+    return read;
+  }
+
+  private encounter(id: number, cache: RunCache): Promise<JournalEncounter | null> {
+    let read = cache.encounters.get(id);
+    if (!read) {
+      read = this.journal.getEncounter(this.region, id);
+      cache.encounters.set(id, read);
+    }
+    return read;
   }
 
   /** The mounts the bosses drop: their loot that is a mount's item. */
   private async mountsOf(
     raid: RaidForRewards,
     bosses: readonly JournalRef[],
+    mountIndex: readonly AchievementRef[],
     cache: RunCache,
   ): Promise<RaidMountDrop[]> {
     cache.mountItems ??= new Set(
       (await this.items.searchMounts(this.region)).map((item) => item.id),
     );
-    const mountIndex = await this.achievementsApi.getMountIndex(this.region);
-    const drops: RaidMountDrop[] = [];
+    const mountItems = cache.mountItems;
+    const encounters = await mapWithConcurrency(bosses, this.concurrency, (boss) =>
+      this.encounter(boss.id, cache),
+    );
 
-    for (const boss of bosses) {
-      if (!cache.encounters.has(boss.id)) {
-        cache.encounters.set(boss.id, await this.journal.getEncounter(this.region, boss.id));
+    // Each mount item once, under the first boss (in journal order) that drops it.
+    const seen = new Set<number>();
+    const candidates: { boss: JournalRef; item: { id: number; name: string } }[] = [];
+    bosses.forEach((boss, at) => {
+      for (const { item } of encounters[at]?.items ?? []) {
+        if (!mountItems.has(item.id) || seen.has(item.id)) continue;
+        seen.add(item.id);
+        candidates.push({ boss, item });
       }
-      const loot = cache.encounters.get(boss.id)?.items ?? [];
+    });
 
-      for (const { item } of loot) {
-        if (!cache.mountItems.has(item.id)) continue;
-        if (drops.some((drop) => drop.item.id === item.id)) continue;
+    return mapWithConcurrency(candidates, this.concurrency, async ({ boss, item }) => {
+      const read = await this.items.getItem(this.region, item.id);
+      const spellNames = (read?.preview_item?.spells ?? []).flatMap((use) =>
+        use.spell ? [use.spell.name] : [],
+      );
+      const mountId = mountOfItem({ name: item.name, spellNames }, mountIndex);
+      const mount =
+        mountId === null
+          ? null
+          : {
+              id: mountId,
+              name: mountIndex.find((entry) => entry.id === mountId)!.name,
+              ...(await this.seasonAchievements.mountLook(this.region, mountId)),
+            };
 
-        const read = await this.items.getItem(this.region, item.id);
-        const spellNames = (read?.preview_item?.spells ?? []).flatMap((use) =>
-          use.spell ? [use.spell.name] : [],
-        );
-        const mountId = mountOfItem({ name: item.name, spellNames }, mountIndex);
-        const mount =
-          mountId === null
-            ? null
-            : {
-                id: mountId,
-                name: mountIndex.find((entry) => entry.id === mountId)!.name,
-                ...(await this.seasonAchievements.mountLook(this.region, mountId)),
-              };
-
-        drops.push({
-          encounterId: raid.encounters.find((ours) => namesMatch(ours.name, boss.name))?.id ?? null,
-          encounterName: boss.name,
-          item: { id: item.id, name: item.name },
-          mount,
-        });
-      }
-    }
-
-    return drops;
+      return {
+        encounterId: raid.encounters.find((ours) => namesMatch(ours.name, boss.name))?.id ?? null,
+        encounterName: boss.name,
+        item: { id: item.id, name: item.name },
+        mount,
+      };
+    });
   }
 
   /**
@@ -270,6 +310,7 @@ export class RaidRewardsService {
     instances: readonly JournalInstance[],
     bosses: readonly JournalRef[],
     index: readonly AchievementRef[],
+    mountIndex: readonly AchievementRef[],
     cache: RunCache,
   ): Promise<SeasonAchievement[]> {
     const raidNames = instances.map((instance) => instance.name);
@@ -277,30 +318,28 @@ export class RaidRewardsService {
     if (categoryId === null) return [];
 
     const category = await this.achievementsApi.getAchievementCategory(this.region, categoryId);
-    const mounts = new Map(
-      (await this.achievementsApi.getMountIndex(this.region)).map((mount) => [
-        mount.name,
-        mount.id,
-      ]),
+    const mounts = new Map(mountIndex.map((mount) => [mount.name, mount.id]));
+
+    const found = await mapWithConcurrency(
+      category?.achievements ?? [],
+      this.concurrency,
+      async (ref): Promise<SeasonAchievement | null> => {
+        const achievement = await this.achievement(ref.id, cache);
+        if (!achievement || !namesRaid(achievement, raidNames)) return null;
+
+        const entry = toSeasonAchievement(achievement, mounts);
+        if (entry?.mount) {
+          entry.mount = {
+            ...entry.mount,
+            ...(await this.seasonAchievements.mountLook(this.region, entry.mount.id)),
+          };
+        }
+        return entry;
+      },
     );
-    const found: SeasonAchievement[] = [];
 
-    for (const ref of category?.achievements ?? []) {
-      const achievement = await this.achievement(ref.id, cache);
-      if (!achievement || !namesRaid(achievement, raidNames)) continue;
-
-      const entry = toSeasonAchievement(achievement, mounts);
-      if (!entry) continue;
-      if (entry.mount) {
-        entry.mount = {
-          ...entry.mount,
-          ...(await this.seasonAchievements.mountLook(this.region, entry.mount.id)),
-        };
-      }
-      found.push(entry);
-    }
-
-    return distinctRewards(found);
+    // In the category's order, as one at a time read them.
+    return distinctRewards(found.filter((entry): entry is SeasonAchievement => entry !== null));
   }
 
   /**
@@ -335,10 +374,23 @@ export class RaidRewardsService {
     return null;
   }
 
-  private async achievement(id: number, cache: RunCache): Promise<Achievement | null> {
-    if (!cache.achievements.has(id)) {
-      cache.achievements.set(id, await this.achievementsApi.getAchievement(this.region, id));
+  private achievement(id: number, cache: RunCache): Promise<Achievement | null> {
+    let read = cache.achievements.get(id);
+    if (!read) {
+      read = this.achievementsApi.getAchievement(this.region, id);
+      cache.achievements.set(id, read);
     }
-    return cache.achievements.get(id)!;
+    return read;
   }
+}
+
+/**
+ * Both results, once both have finished. `Promise.all` would reject on the
+ * first failure while the other half went on reading after the run had ended.
+ */
+async function settled<A, B>(work: [Promise<A>, Promise<B>]): Promise<[A, B]> {
+  const [a, b] = await Promise.allSettled(work);
+  if (a.status === 'rejected') throw a.reason;
+  if (b.status === 'rejected') throw b.reason;
+  return [a.value, b.value];
 }

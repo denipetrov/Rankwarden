@@ -7,6 +7,7 @@ import {
   type RatingFamily,
   type Region,
 } from '../blizzard/blizzard.constants.js';
+import { mapWithConcurrency } from '../common/utils/concurrency.js';
 import { describeError } from '../common/utils/errors.js';
 import type { Env } from '../config/env.schema.js';
 import { MongoService } from '../database/mongo.service.js';
@@ -19,6 +20,13 @@ import {
   type SpecShare,
 } from './entities/spec-representation.entity.js';
 import { CHARACTERS_COLLECTION, SPEC_REPRESENTATION_COLLECTION } from '../database/collections.js';
+
+/**
+ * Snapshot counts in flight at once. Each is a full aggregation over a
+ * region's characters, so this bounds the load on the database rather than
+ * any upstream: enough to overlap them, few enough not to crowd out the sweep.
+ */
+const SNAPSHOT_COUNT_CONCURRENCY = 3;
 
 interface HeroTalentRef {
   id: number;
@@ -125,30 +133,45 @@ export class SpecRepresentationService {
       // region per tick buys the correct attribution.
       const seasonId = await this.resolveSeason(region);
 
-      for (const family of RATING_FAMILIES) {
-        for (const minRating of this.minRatings) {
-          const counted = await this.count(family, seasonId, region, minRating);
+      // Each count is an aggregation over the region's characters, so a few at
+      // a time rather than every family and cutoff at once; the writes then go
+      // in one round trip, in the same order one at a time made them.
+      const series = RATING_FAMILIES.flatMap((family) =>
+        this.minRatings.map((minRating) => ({ family, minRating })),
+      );
+      const counts = await mapWithConcurrency(series, SNAPSHOT_COUNT_CONCURRENCY, (entry) =>
+        this.count(entry.family, seasonId, region, entry.minRating),
+      );
 
-          if (counted.total === 0) {
-            skipped += 1;
-            continue;
-          }
-
-          await this.collection.updateOne(
-            { date, seasonId, region, family, minRating },
-            {
-              $set: {
-                total: counted.total,
-                classified: counted.classified,
-                specs: this.toShares(counted.tallies, counted.classified),
-                computedAt,
-              },
-              $setOnInsert: { date, seasonId, region, family, minRating },
-            },
-            { upsert: true },
-          );
-          written += 1;
+      const writes = series.flatMap(({ family, minRating }, at) => {
+        const counted = counts[at];
+        if (counted.total === 0) {
+          skipped += 1;
+          return [];
         }
+
+        return [
+          {
+            updateOne: {
+              filter: { date, seasonId, region, family, minRating },
+              update: {
+                $set: {
+                  total: counted.total,
+                  classified: counted.classified,
+                  specs: this.toShares(counted.tallies, counted.classified),
+                  computedAt,
+                },
+                $setOnInsert: { date, seasonId, region, family, minRating },
+              },
+              upsert: true,
+            },
+          },
+        ];
+      });
+
+      if (writes.length > 0) {
+        await this.collection.bulkWrite(writes, { ordered: true });
+        written += writes.length;
       }
     }
 

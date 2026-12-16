@@ -76,18 +76,22 @@ export class SeasonScheduler implements OnApplicationBootstrap, OnModuleDestroy 
     this.running = true;
 
     try {
-      for (const region of this.regions) {
-        try {
-          await this.seasons.refresh(region);
-        } catch (error) {
-          // `describeError`, so a malformed season payload stays one log line
-          // instead of a multi-line JSON wall that log shipping splits apart.
-          this.logger.error(
-            `Could not refresh the season for ${region}: ${describeError(error)}`,
-            errorStack(error),
-          );
-        }
-      }
+      // Side by side: each region's season state is its own, and each failure
+      // is caught here, so every region finishes before the check does.
+      await Promise.all(
+        this.regions.map(async (region) => {
+          try {
+            await this.seasons.refresh(region);
+          } catch (error) {
+            // `describeError`, so a malformed season payload stays one log line
+            // instead of a multi-line JSON wall that log shipping splits apart.
+            this.logger.error(
+              `Could not refresh the season for ${region}: ${describeError(error)}`,
+              errorStack(error),
+            );
+          }
+        }),
+      );
 
       // An unchanged season logs nothing, so say the check happened at all.
       this.logger.debug(`Season check complete for ${this.regions.join(', ')}`);
