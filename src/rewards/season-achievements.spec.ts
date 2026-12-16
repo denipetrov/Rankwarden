@@ -85,6 +85,30 @@ describe('Mythic+ season candidates', () => {
     ).toEqual([14144, 14145]);
   });
 
+  it('reads a numbered season from its name, so a one-off keystone achievement moves nothing', () => {
+    const withOneOff = [
+      ...index,
+      // Added between the two seasons, as an event or a Remix would be.
+      ref(61900, 'Midnight Keystone Master: Season Remix'),
+      ref(61901, 'Midnight Keystone Hero: Legion Remix'),
+    ];
+
+    expect(
+      mplusSeasonCandidates(withOneOff, 'Midnight Season 1').keystone.map((e) => e.id),
+    ).toEqual([61256]);
+    expect(
+      mplusSeasonCandidates(withOneOff, 'Midnight Season 2').keystone.map((e) => e.id),
+    ).toEqual([62445, 62447, 63690]);
+  });
+
+  it('ranks only spelled-out seasons, so a numbered one-off takes no place among them', () => {
+    const withNumbered = [...index, ref(13200, 'Battle for Azeroth Keystone Master: Season 9')];
+
+    expect(
+      mplusSeasonCandidates(withNumbered, 'Battle for Azeroth Season 2').keystone.map((e) => e.id),
+    ).toEqual([13448]);
+  });
+
   it('picks a numbered season, and lists what else ends in the label', () => {
     const { keystone, labelled } = mplusSeasonCandidates(index, 'Midnight Season 2');
 

@@ -64,10 +64,14 @@ export function pvpSeasonAchievements(
  * index.
  *
  * - `keystone`: the season's "<expansion> Keystone …: Season <n>" achievements.
- *   Older expansions spell the season as a word ("Season Four"), so the season
- *   is not read from the word: each distinct spelling within the expansion is
- *   ranked by the earliest achievement id carrying it — Blizzard adds a
- *   season's achievements as the season comes — and the n-th is season n.
+ *   Where the expansion numbers its seasons ("Season 2"), the number is read
+ *   from the name, as the label's is: a one-off keystone achievement then
+ *   matches its own number or none, and moves nothing. Older expansions spell
+ *   the season as a word ("Season Four"), which nothing in Blizzard's data
+ *   translates, so those spellings are ranked by the earliest achievement id
+ *   carrying each — Blizzard adds a season's achievements as the season comes —
+ *   and the n-th is season n. Only word spellings are ranked, so a numbered
+ *   one-off cannot take a place among them.
  * - `labelled`: anything else ending in the label ("Venomous Hero: Midnight
  *   Season 2"). The PvP season's achievements end in it too, so the caller
  *   keeps only those in the keystone achievements' own category.
@@ -80,18 +84,25 @@ export function mplusSeasonCandidates(
   if (!parsed) return { keystone: [], labelled: [] };
 
   const prefix = `${parsed.expansion} Keystone `;
+  const numbered: AchievementRef[] = [];
   const bySpelling = new Map<string, AchievementRef[]>();
   for (const entry of index) {
     if (!entry.name.startsWith(prefix)) continue;
     const spelling = /: Season (\S+)$/.exec(entry.name)?.[1];
     if (!spelling) continue;
-    bySpelling.set(spelling, [...(bySpelling.get(spelling) ?? []), entry]);
+    if (/^\d+$/.test(spelling)) {
+      if (Number(spelling) === parsed.season) numbered.push(entry);
+    } else {
+      bySpelling.set(spelling, [...(bySpelling.get(spelling) ?? []), entry]);
+    }
   }
 
   const ranked = [...bySpelling.values()].sort(
     (a, b) => Math.min(...a.map((e) => e.id)) - Math.min(...b.map((e) => e.id)),
   );
-  const keystone = (ranked[parsed.season - 1] ?? []).sort((a, b) => a.id - b.id);
+  const keystone = (numbered.length > 0 ? numbered : (ranked[parsed.season - 1] ?? [])).sort(
+    (a, b) => a.id - b.id,
+  );
   const keystoneIds = new Set(keystone.map((entry) => entry.id));
   const labelled = index
     .filter((entry) => entry.name.endsWith(`: ${label}`) && !keystoneIds.has(entry.id))
