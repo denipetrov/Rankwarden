@@ -294,6 +294,6 @@ Not verified, because each needs a real account:
 
 - `provision-digitalocean.sh` and anything DigitalOcean-specific (block storage class,
   Spaces as the backup target);
-- the three GitHub workflows, which have never run;
+- the Release and Deploy workflows, which have never run (CI runs on every push);
 - pulling the image from GHCR with the `ghcr` pull secret;
 - the log collector against the real Grafana Cloud account.
