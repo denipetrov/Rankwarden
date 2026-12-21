@@ -1,0 +1,67 @@
+# The cluster's public entry, shared by every application that has a public
+# hostname. Rankwarden has none: it is reached only inside the cluster.
+#
+#   browser ─► Cloudflare (proxied DNS, TLS) ─► DigitalOcean load balancer (TCP,
+#   PROXY protocol, Cloudflare's addresses only) ─► Envoy pods in `gateway` ─►
+#   Soulseeker / Farseer pods
+#
+# The Envoy pods run in this release's namespace (`gateway`), which is the
+# namespace the applications' NetworkPolicies admit.
+
+# The Gateway's name. Soulseeker's and Farseer's `httpRoute.parentRefs` name it,
+# with this release's namespace and the listener `https`.
+name: public
+
+# GatewayClass (cluster-scoped), served by Envoy Gateway's controller.
+gatewayClass:
+  name: envoy
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+
+# The hostnames served over HTTPS. `wwwRedirect` sends the first to the second.
+hostnames:
+  - rankwarden.gg
+  - api.rankwarden.gg
+  - www.rankwarden.gg
+
+# 301 from www.<apex> to the apex; the path and query are kept.
+wwwRedirect:
+  enabled: true
+  from: www.rankwarden.gg
+  to: rankwarden.gg
+
+# The namespaces whose HTTPRoutes may attach to the `https` listener. The
+# `http` listener takes only this chart's own redirect.
+routeNamespaces:
+  - soulseeker
+  - farseer
+
+tls:
+  # A kubernetes.io/tls Secret in this namespace: the Cloudflare Origin CA
+  # certificate for the apex and *.apex (SSL/TLS → Origin Server in the
+  # Cloudflare dashboard), with Cloudflare's SSL mode set to Full (strict).
+  # Created by hand, never committed (see deploy/README.md).
+  secretName: origin-tls
+
+loadBalancer:
+  name: rankwarden-public
+  # REGIONAL (an HTTP load balancer forwarding TCP) is the type that can send
+  # PROXY protocol; the network type keeps the client address without it but
+  # cannot. The client address is needed for Soulseeker's per-IP rate limit.
+  type: REGIONAL
+  sizeUnit: 1
+  # The only addresses the load balancer accepts: Cloudflare's. Filled in by
+  # install-gateway.sh from https://api.cloudflare.com/client/v4/ips at each
+  # run, so the list follows Cloudflare's changes. Empty accepts everyone, and
+  # then anybody could reach the origin directly and forge X-Forwarded-For.
+  sourceRanges: []
+
+envoy:
+  # Two, on different nodes where possible, with a PodDisruptionBudget: a node
+  # upgrade never takes the public entry down.
+  replicas: 2
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi

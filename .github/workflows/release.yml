@@ -18,8 +18,15 @@ env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/rankwarden
 
 jobs:
+  # The full CI run on the tagged commit first: tests, charts and the image build.
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
   image:
     name: Build and publish the image
+    needs: ci
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

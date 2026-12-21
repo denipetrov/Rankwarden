@@ -1,0 +1,111 @@
+{{- if not .Values.loadBalancer.sourceRanges }}
+{{- fail "loadBalancer.sourceRanges is empty: install through deploy/scripts/install-gateway.sh, which fills it with Cloudflare's addresses" }}
+{{- end }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: {{ .Values.gatewayClass.name }}
+  labels:
+    {{- include "gateway.labels" . | nindent 4 }}
+spec:
+  controllerName: {{ .Values.gatewayClass.controllerName }}
+---
+# How Envoy Gateway builds this Gateway's data plane: the pods, and the
+# Service that DigitalOcean turns into a load balancer.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: {{ .Values.name }}
+  labels:
+    {{- include "gateway.labels" . | nindent 4 }}
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        replicas: {{ .Values.envoy.replicas }}
+        container:
+          resources:
+            {{- toYaml .Values.envoy.resources | nindent 12 }}
+        pod:
+          affinity:
+            podAntiAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  podAffinityTerm:
+                    topologyKey: kubernetes.io/hostname
+                    labelSelector:
+                      matchLabels:
+                        gateway.envoyproxy.io/owning-gateway-name: {{ .Values.name }}
+      envoyPDB:
+        minAvailable: 1
+      envoyService:
+        type: LoadBalancer
+        # The PROXY header carries the client address, so the traffic policy
+        # does not need to keep it on the node.
+        externalTrafficPolicy: Cluster
+        annotations:
+          service.beta.kubernetes.io/do-loadbalancer-name: {{ .Values.loadBalancer.name | quote }}
+          service.beta.kubernetes.io/do-loadbalancer-type: {{ .Values.loadBalancer.type | quote }}
+          service.beta.kubernetes.io/do-loadbalancer-size-unit: {{ .Values.loadBalancer.sizeUnit | quote }}
+          service.beta.kubernetes.io/do-loadbalancer-protocol: "tcp"
+          service.beta.kubernetes.io/do-loadbalancer-enable-proxy-protocol: "true"
+        loadBalancerSourceRanges:
+          {{- toYaml .Values.loadBalancer.sourceRanges | nindent 10 }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ .Values.name }}
+  labels:
+    {{- include "gateway.labels" . | nindent 4 }}
+spec:
+  gatewayClassName: {{ .Values.gatewayClass.name }}
+  infrastructure:
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: {{ .Values.name }}
+  listeners:
+    # Plain HTTP only redirects (Cloudflare's "Always Use HTTPS" normally
+    # answers first).
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: Same
+    - name: https
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: {{ .Values.tls.secretName }}
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values:
+                  {{- toYaml (concat .Values.routeNamespaces (list .Release.Namespace)) | nindent 18 }}
+---
+# The load balancer sends a PROXY header on every connection; Envoy reads the
+# client address (Cloudflare's edge) from it and appends it to
+# X-Forwarded-For, after the visitor's address Cloudflare already put there.
+# Soulseeker therefore trusts two hops (TRUST_PROXY_HOPS=2).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: {{ .Values.name }}
+  labels:
+    {{- include "gateway.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: {{ .Values.name }}
+  proxyProtocol: {}

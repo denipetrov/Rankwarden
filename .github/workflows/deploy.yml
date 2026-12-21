@@ -5,7 +5,9 @@ name: Deploy
 # Needs, under the repository's `production` environment:
 #   secrets    DIGITALOCEAN_ACCESS_TOKEN, BLIZZARD_CLIENT_ID, BLIZZARD_CLIENT_SECRET,
 #              RAIDER_IO_API_KEY, GHCR_USERNAME, GHCR_TOKEN (read:packages),
-#              BACKUP_ACCESS_KEY_ID, BACKUP_SECRET_ACCESS_KEY (Spaces key)
+#              BACKUP_ACCESS_KEY_ID, BACKUP_SECRET_ACCESS_KEY (Spaces key),
+#              GRAFANA_LOKI_USER, GRAFANA_LOKI_TOKEN (Grafana Cloud Logs; optional:
+#              without them the log collector is not installed)
 #   variables  DO_CLUSTER_NAME
 #
 # Give the `production` environment a required reviewer and every run of this
@@ -59,6 +61,8 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
           BACKUP_ACCESS_KEY_ID: ${{ secrets.BACKUP_ACCESS_KEY_ID }}
           BACKUP_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_SECRET_ACCESS_KEY }}
+          GRAFANA_LOKI_USER: ${{ secrets.GRAFANA_LOKI_USER }}
+          GRAFANA_LOKI_TOKEN: ${{ secrets.GRAFANA_LOKI_TOKEN }}
 
       - name: Deploy
         run: bash deploy/scripts/deploy.sh "${{ inputs.image_tag }}"

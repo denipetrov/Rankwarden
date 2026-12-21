@@ -7,6 +7,8 @@ on:
   pull_request:
   push:
     branches: [main, develop]
+  # Called by release.yml, so no image is published from a tag that fails it.
+  workflow_call:
 
 permissions:
   contents: read
@@ -105,12 +107,14 @@ jobs:
           helm lint deploy/helm/mongodb
           helm lint deploy/helm/log-collector
           helm lint deploy/helm/rankwarden --set image.tag=ci
+          helm lint deploy/helm/gateway --set 'loadBalancer.sourceRanges={192.0.2.0/24}'
 
       - name: Render
         run: |
           helm template mongodb deploy/helm/mongodb --namespace rankwarden > /dev/null
           helm template log-collector deploy/helm/log-collector --namespace rankwarden > /dev/null
           helm template rankwarden deploy/helm/rankwarden --namespace rankwarden --set image.tag=ci > /dev/null
+          helm template gateway deploy/helm/gateway --namespace gateway --set 'loadBalancer.sourceRanges={192.0.2.0/24}' > /dev/null
 
       - name: Deploy scripts parse
         run: for script in deploy/scripts/*.sh; do bash -n "$script"; done

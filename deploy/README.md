@@ -9,9 +9,11 @@ deploy/
   helm/mongodb/       the database: StatefulSet, users, network policy, daily backup
   helm/rankwarden/    the service: one replica, schema Job, network policy
   helm/log-collector/ ships every pod's log output to Grafana Cloud Logs
+  helm/gateway/       the cluster's public entry, shared by Soulseeker and Farseer
     env/production.env   every non-secret production setting
   scripts/
     provision-digitalocean.sh   one-time: create the cluster
+    install-gateway.sh          Envoy Gateway and the public Gateway (see "Public entry")
     create-secrets.sh           credentials into the cluster
     deploy.sh                   database, schema, service — in that order
 Dockerfile            the image; also runs the schema and config commands
@@ -84,13 +86,14 @@ bash deploy/scripts/deploy.sh v1.0.0
 ```
 
 **Only if the database was restored from a dump instead of starting empty:** the season
-purge is armed in production, and it acts on the first check after a start, not only at a
-rollover (`SKILLS.md` §4.8). It would retire any finished, archived season still present in
-the live collections. Deploy the first time with the purge in dry-run mode, read the plan it
-logs, then deploy again without the override:
+purges (PvP and Mythic+) are armed in production, and they act on the first check after a
+start, not only at a rollover (`SKILLS.md` §4.8). They would retire any finished, archived
+season still present in the live collections. Deploy the first time with both in dry-run
+mode, read the plans they log, then deploy again without the overrides:
 
 ```bash
-RANKWARDEN_HELM_ARGS="--set-string envOverrides.SEASON_PURGE_DRY_RUN=true" bash deploy/scripts/deploy.sh v1.0.0
+RANKWARDEN_HELM_ARGS="--set-string envOverrides.SEASON_PURGE_DRY_RUN=true --set-string envOverrides.MPLUS_PURGE_DRY_RUN=true" \
+  bash deploy/scripts/deploy.sh v1.0.0
 kubectl -n rankwarden logs deploy/rankwarden | grep -i "dry run"
 ```
 
@@ -189,6 +192,49 @@ token):
 
 ```bash
 kubectl -n rankwarden logs deploy/log-collector | grep -iE "level=(warn|error)"
+```
+
+## Public entry (the Gateway)
+
+Rankwarden itself is never public. Soulseeker (`api.rankwarden.gg`) and Farseer
+(`rankwarden.gg`) are, through one shared Gateway that lives here because this repository
+creates the cluster:
+
+```
+visitor ─► Cloudflare (proxied DNS, TLS, cache) ─► DigitalOcean load balancer (TCP, PROXY
+protocol, accepts Cloudflare's addresses only) ─► Envoy pods in `gateway` ─► the pods
+```
+
+- **Envoy Gateway** is the controller, installed in `envoy-gateway-system` in
+  GatewayNamespace mode, so the Envoy pods and the load balancer Service are created in
+  `gateway`, the namespace the applications' NetworkPolicies admit. DigitalOcean's own
+  Cilium Gateway is not used: its traffic does not come from a namespace, and those
+  policies would drop it.
+- **The `gateway` chart** holds the Gateway `public` (listeners `http`, which only
+  redirects to HTTPS, and `https`), the `www` → apex redirect and the load balancer's
+  settings. The applications attach their own HTTPRoutes to `public` / `https`.
+- **TLS** is a Cloudflare Origin CA certificate for `rankwarden.gg` and `*.rankwarden.gg`,
+  in the Secret `gateway/origin-tls`, with Cloudflare's SSL mode on _Full (strict)_.
+  Browsers see Cloudflare's certificate; only Cloudflare sees this one.
+- **The visitor's address** reaches Soulseeker as the second entry from the right of
+  `X-Forwarded-For`: Cloudflare writes the visitor's, Envoy appends Cloudflare's (read from
+  the PROXY header). Hence Soulseeker's `TRUST_PROXY_HOPS=2`. The load balancer refuses
+  every address that is not Cloudflare's, so the header cannot be forged by going around it.
+
+```bash
+# Cloudflare: SSL/TLS → Origin Server → Create certificate (PEM), saved outside the repository
+ORIGIN_CERT_FILE=~/origin.pem ORIGIN_KEY_FILE=~/origin.key bash deploy/scripts/install-gateway.sh
+rm ~/origin.pem ~/origin.key            # the cluster has them now
+```
+
+It prints the load balancer's address: point the proxied A records `rankwarden.gg`,
+`api.rankwarden.gg` and `www.rankwarden.gg` at it. Run the script again (without the
+files) to upgrade Envoy Gateway or to pick up a change to Cloudflare's address list, which
+it reads from `https://www.cloudflare.com/ips-v4` at every run.
+
+```bash
+kubectl get gateway,httproute -A                     # every route and whether it is accepted
+kubectl -n gateway logs -l gateway.envoyproxy.io/owning-gateway-name=public -c envoy --tail 50
 ```
 
 ## Operations
@@ -296,4 +342,7 @@ Not verified, because each needs a real account:
   Spaces as the backup target);
 - the Release and Deploy workflows, which have never run (CI runs on every push);
 - pulling the image from GHCR with the `ghcr` pull secret;
-- the log collector against the real Grafana Cloud account.
+- the log collector against the real Grafana Cloud account;
+- the `gateway` chart and `install-gateway.sh`: nothing has run them yet. Check after the
+  first install that the Gateway is `Programmed`, that both HTTPRoutes are accepted, that a
+  request not from Cloudflare is refused, and that Soulseeker sees the visitor's address.
