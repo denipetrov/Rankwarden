@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # The cluster's public entry, shared by Soulseeker and Farseer: Envoy Gateway
-# (the controller), then the `gateway` release (Gateway `public` in namespace
+# (its CRDs, then the controller), then the `gateway` release (Gateway `public` in namespace
 # `gateway`, its DigitalOcean load balancer and the HTTP redirects).
 # Idempotent: run it again to upgrade, or to pick up a change in Cloudflare's
 # address list.
@@ -36,13 +36,29 @@ echo "namespace:     ${NAMESPACE}"
 echo "envoy gateway: ${ENVOY_GATEWAY_VERSION}"
 echo
 
-echo "==> Envoy Gateway (controller, Gateway API CRDs)"
+echo "==> Envoy Gateway CRDs"
+# Only Envoy Gateway's own CRDs. DigitalOcean Kubernetes installs the Gateway
+# API CRDs itself (for its Cilium gateway) and an admission policy refuses any
+# change to them, so the controller chart below must not apply its copies:
+# Helm 4 server-side applies chart CRDs and fails on the conflict.
+# Rendered and applied with kubectl rather than installed as a release: the
+# CRDs are larger than the 1 MiB Secret Helm keeps each release in.
+helm template eg-crds oci://docker.io/envoyproxy/gateway-crds-helm \
+  --version "$ENVOY_GATEWAY_VERSION" \
+  --set crds.envoyGateway.enabled=true \
+  --set crds.gatewayAPI.enabled=false \
+  | kubectl apply --server-side --force-conflicts -f -
+kubectl create namespace envoy-gateway-system --dry-run=client -o yaml | kubectl apply -f -
+echo
+
+echo "==> Envoy Gateway (controller)"
 # GatewayNamespace mode: each Gateway's Envoy pods and load balancer Service
 # are created in the Gateway's own namespace, so the applications'
 # NetworkPolicies can admit them by namespace (`gateway`).
 helm upgrade --install eg oci://docker.io/envoyproxy/gateway-helm \
   --version "$ENVOY_GATEWAY_VERSION" \
-  --namespace envoy-gateway-system --create-namespace \
+  --namespace envoy-gateway-system \
+  --skip-crds \
   --set config.envoyGateway.provider.kubernetes.deploy.type=GatewayNamespace \
   --wait --timeout 10m
 echo

@@ -216,7 +216,15 @@ protocol, accepts Cloudflare's addresses only) ─► Envoy pods in `gateway` �
   GatewayNamespace mode, so the Envoy pods and the load balancer Service are created in
   `gateway`, the namespace the applications' NetworkPolicies admit. DigitalOcean's own
   Cilium Gateway is not used: its traffic does not come from a namespace, and those
-  policies would drop it.
+  policies would drop it. DigitalOcean does own the Gateway API CRDs, though, and an
+  admission policy refuses changes to them, so the script applies only Envoy Gateway's
+  own CRDs (rendered from its CRD chart and applied server-side, since they are too large
+  for a Helm release) and installs the controller with `--skip-crds`.
+- **The load balancer is IPv4 only** (`do-loadbalancer-network-stack: IPV4`), because the
+  firewall list is Cloudflare's IPv4 ranges. DigitalOcean sets the network stack only when it
+  creates a load balancer: changing it later is silently ignored. To apply such a change,
+  delete the Service (`kubectl delete svc public -n gateway`); Envoy Gateway recreates it at
+  once and DigitalOcean builds a new load balancer, **with a new IP** for the DNS records.
 - **The `gateway` chart** holds the Gateway `public` (listeners `http`, which only
   redirects to HTTPS, and `https`), the `www` → apex redirect and the load balancer's
   settings. The applications attach their own HTTPRoutes to `public` / `https`.

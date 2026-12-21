@@ -50,6 +50,11 @@ spec:
           service.beta.kubernetes.io/do-loadbalancer-size-unit: {{ .Values.loadBalancer.sizeUnit | quote }}
           service.beta.kubernetes.io/do-loadbalancer-protocol: "tcp"
           service.beta.kubernetes.io/do-loadbalancer-enable-proxy-protocol: "true"
+          # IPv4 only. REGIONAL defaults to dual-stack, but the source ranges are
+          # Cloudflare's IPv4 list and the DNS records are A records, so an IPv6
+          # address would only be a way around Cloudflare if the firewall did
+          # not cover it (DigitalOcean does not document that it does).
+          service.beta.kubernetes.io/do-loadbalancer-network-stack: "IPV4"
         loadBalancerSourceRanges:
           {{- toYaml .Values.loadBalancer.sourceRanges | nindent 10 }}
 ---
