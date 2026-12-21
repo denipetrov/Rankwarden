@@ -1,0 +1,10 @@
+apiVersion: v2
+name: gateway
+description: >-
+  The cluster's public entry: one Gateway API `Gateway` (named `public`, in
+  namespace `gateway`) served by Envoy Gateway behind a DigitalOcean load
+  balancer, with TLS from a Cloudflare Origin CA certificate. Soulseeker and
+  Farseer attach their HTTPRoutes to it. Installed by
+  deploy/scripts/install-gateway.sh, which also installs Envoy Gateway itself.
+type: application
+version: 0.1.0
