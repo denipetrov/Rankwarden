@@ -1,19 +1,17 @@
 #!/usr/bin/env bash
 #
 # One-time: creates the DigitalOcean Kubernetes cluster and points kubectl at
-# it. Costs money from the moment it succeeds — about $48 a month for the two
-# nodes.
+# it. Costs money from the moment it succeeds — about $56 a month for the two
+# nodes. Safe to re-run: an existing cluster is left as it is.
 #
-# NOT YET RUN AGAINST A REAL ACCOUNT. The charts and the other scripts were
-# exercised end to end on a local cluster; this one can only be exercised by
-# spending money, so read it before running it and check the flags against
-# `doctl kubernetes cluster create --help` for your doctl version.
+# First run against a real account on 21 Dec 2026 with doctl 2.19. Check the
+# flags against `doctl kubernetes cluster create --help` for your version.
 #
-# Needs `doctl` authenticated (`doctl auth init`) and `kubectl`.
+# Needs `doctl` authenticated (`doctl auth init`), `kubectl` and `helm`.
 #
 # Environment:
-#   CLUSTER (rankwarden)  REGION (fra1)  NODE_SIZE (s-2vcpu-4gb)
-#   NODE_COUNT (2)        MAX_NODES (3)
+#   CLUSTER (rankwarden)  REGION (fra1)  NODE_SIZE (s-2vcpu-4gb-intel)
+#   NODE_COUNT (2)        MAX_NODES (3)  METRICS_SERVER_CHART (3.14.0)
 
 set -euo pipefail
 
@@ -24,8 +22,9 @@ REGION="${REGION:-fra1}"
 NODE_SIZE="${NODE_SIZE:-s-2vcpu-4gb-intel}"
 NODE_COUNT="${NODE_COUNT:-2}"
 MAX_NODES="${MAX_NODES:-3}"
+METRICS_SERVER_CHART="${METRICS_SERVER_CHART:-3.14.0}"
 
-for tool in doctl kubectl; do
+for tool in doctl kubectl helm; do
   command -v "$tool" >/dev/null || { echo "error: ${tool} is not installed" >&2; exit 1; }
 done
 
@@ -62,6 +61,14 @@ else
 fi
 
 doctl kubernetes cluster kubeconfig save "$CLUSTER"
+
+# DOKS does not ship metrics-server, and without it the HPAs of Soulseeker and
+# Farseer read CPU as <unknown> and never scale.
+helm upgrade --install metrics-server metrics-server \
+  --repo https://kubernetes-sigs.github.io/metrics-server/ \
+  --version "$METRICS_SERVER_CHART" \
+  --namespace kube-system \
+  --wait
 
 # `rankwarden` holds the service and its database. `soulseeker` is where the
 # backend runs; it is created here so the network policies that admit it have

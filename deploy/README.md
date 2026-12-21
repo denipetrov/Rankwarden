@@ -60,7 +60,14 @@ doctl auth init
 bash deploy/scripts/provision-digitalocean.sh
 ```
 
-This starts billing. The script has not been run against a real account; read it first.
+This starts billing. The script creates 2 × `s-2vcpu-4gb-intel` nodes in FRA1 (autoscaling
+to 3), turns the paid high-availability control plane off (the API enables it by default
+from Kubernetes 1.36, and it cannot be turned off later), and installs metrics-server, which
+DigitalOcean Kubernetes does not ship. It was first run on 21 Dec 2026.
+
+If an antivirus scans HTTPS (Avast's Web Shield does), `kubectl` fails with
+`x509: certificate signed by unknown authority`: the cluster's private CA is replaced by the
+scanner's. Add `*.k8s.ondigitalocean.com` to the scanner's exceptions.
 
 Then, in the DigitalOcean control panel, create a **Spaces bucket** in FRA1 named
 `rankwarden-backups` (or change `backup.s3.bucket` in `helm/mongodb/values.yaml`) and a
