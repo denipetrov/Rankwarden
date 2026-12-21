@@ -19,7 +19,9 @@ set -euo pipefail
 
 CLUSTER="${CLUSTER:-rankwarden}"
 REGION="${REGION:-fra1}"
-NODE_SIZE="${NODE_SIZE:-s-2vcpu-4gb}"
+# The Intel variant: plain s-2vcpu-4gb ($24) had no capacity in FRA1 on
+# 21 Dec 2026, and the Intel one ($28) has the same 2 vCPU / 4 GB / 80 GB.
+NODE_SIZE="${NODE_SIZE:-s-2vcpu-4gb-intel}"
 NODE_COUNT="${NODE_COUNT:-2}"
 MAX_NODES="${MAX_NODES:-3}"
 
@@ -34,14 +36,29 @@ else
   # Standard (free) control plane. Automatic patch upgrades in a fixed weekly
   # window; surge upgrades add a node before draining one, so a node upgrade
   # restarts each pod once instead of leaving it nowhere to go.
+  #
+  # --ha=false: from Kubernetes 1.36 the API turns the high-availability
+  # control plane on when the request does not say ($40 a month), and it
+  # cannot be turned off afterwards. Without it the Kubernetes API is briefly
+  # unavailable during control-plane upgrades; running pods keep serving.
   doctl kubernetes cluster create "$CLUSTER" \
     --region "$REGION" \
     --version latest \
+    --ha=false \
     --node-pool "name=default;size=${NODE_SIZE};count=${NODE_COUNT};auto-scale=true;min-nodes=${NODE_COUNT};max-nodes=${MAX_NODES}" \
     --auto-upgrade \
     --surge-upgrade \
     --maintenance-window "sunday=03:00" \
     --wait
+
+  # The first real run started the pool at max-nodes (3) despite count=2, so
+  # bring it back to NODE_COUNT; the autoscaler adds nodes when pods need them.
+  current=$(doctl kubernetes cluster node-pool get "$CLUSTER" default --format Count --no-header)
+  if [ "$current" -gt "$NODE_COUNT" ]; then
+    echo "node pool started with ${current} nodes; setting it to ${NODE_COUNT}"
+    doctl kubernetes cluster node-pool update "$CLUSTER" default \
+      --count "$NODE_COUNT" --auto-scale --min-nodes "$NODE_COUNT" --max-nodes "$MAX_NODES"
+  fi
 fi
 
 doctl kubernetes cluster kubeconfig save "$CLUSTER"
