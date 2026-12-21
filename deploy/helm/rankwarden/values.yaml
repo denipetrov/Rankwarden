@@ -33,8 +33,11 @@ secrets:
   # only, never into the service.
   schema: rankwarden-schema
 
-# Measured under a full sweep, an enrichment pass and a Mythic+ pass: about
-# 195 MB steady, 398 MB peak; 0.09 CPU average, 0.40 peak (measured in a production-like run).
+# Measured with nodeOptions below (512 MB heap) over a sweep, an enrichment
+# pass, a Mythic+ pass over every region, raid rankings and an archive tick, on
+# a database already filled: 561 MB resident at peak (589 MB private), with
+# the sweep overlapping the Mythic+ pass; about 130 MB idle. A first run on an
+# empty database, archive backfills included, has not been measured.
 resources:
   requests:
     cpu: 150m
@@ -42,7 +45,11 @@ resources:
   limits:
     # No CPU limit: the service waits on the network far more than it computes,
     # and throttling it would only add latency.
-    memory: 768Mi
+    #
+    # 1Gi rather than the measured peak plus a margin: the unmeasured first run
+    # (archive backfills on an empty database) gets room, and the 512 MB heap
+    # below still ends a leak as a readable error long before this is reached.
+    memory: 1Gi
 
 # Node's own heap ceiling, kept below the container limit so a leak ends as a
 # readable JavaScript out-of-memory error instead of a silent kill.

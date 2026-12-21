@@ -100,8 +100,10 @@ spec:
         - name: users
           image: {{ include "mongodb.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          # The password reaches mongosh through the environment, not the
-          # command line, where it would show in the process list.
+          # The password comes from the Secret through the environment, so it
+          # is in no manifest. bash expands it into mongosh's connection
+          # string, so it does show in this pod's own process list while the
+          # Job runs; nothing else shares the pod.
           command:
             - bash
             - -ec
