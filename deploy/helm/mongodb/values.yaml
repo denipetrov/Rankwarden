@@ -29,14 +29,19 @@ storage:
 resources:
   requests:
     cpu: 250m
-    memory: 1Gi
+    # What it really uses with the cache below, so the scheduler and the
+    # autoscaler see the truth. With a 1 GB cache it reached 1.7Gi on the first
+    # production fill (22 Dec 2026), its node at 91%: requests of 1Gi had hidden it.
+    memory: 1536Mi
   limits:
     # No CPU limit: throttling a database turns a busy moment into timeouts.
     memory: 2Gi
 
-# WiredTiger's cache, in GiB. Set explicitly and kept at about half the memory
-# limit: the rest is for connections, aggregation and the filesystem cache.
-wiredTigerCacheSizeGB: 1
+# WiredTiger's cache, in GiB. Kept well under the memory limit: the rest is for
+# connections (about 100), allocator overhead and aggregation. 0.75 rather than
+# 1 since 22 Dec 2026: the nodes (4 GB, of which Cilium alone takes ~400 MB) had
+# no room for the full 1 GB cache plus everything else.
+wiredTigerCacheSizeGB: 0.75
 
 # Who may open a connection, besides pods in this namespace that carry the
 # label `rankwarden.io/mongodb-client: "true"` (the service, its schema Job,

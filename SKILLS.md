@@ -3433,7 +3433,7 @@ The procedure is in [deploy/README.md](deploy/README.md). The decisions behind i
 
 | Decision     | Choice                                                                                 |
 | ------------ | -------------------------------------------------------------------------------------- |
-| Hosting      | DigitalOcean Kubernetes (DOKS), Frankfurt (FRA1), 2 × s-2vcpu-4gb nodes, ~$55 a month  |
+| Hosting      | DOKS, Frankfurt (FRA1), 2 × s-2vcpu-4gb-intel (autoscale to 3), no HA, ~$76 a month    |
 | Database     | MongoDB 8.3.8 self-hosted in the cluster: one StatefulSet, standalone, 20 GiB volume   |
 | Backups      | Daily `mongodump` (03:17 UTC) to a DigitalOcean Spaces bucket, kept 14 days            |
 | Images       | GitHub Container Registry, one tag per release, never `latest`                         |
