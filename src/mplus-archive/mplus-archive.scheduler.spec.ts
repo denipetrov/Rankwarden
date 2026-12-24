@@ -3,7 +3,7 @@ import type { SchedulerRegistry } from '@nestjs/schedule';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { IngestionCoordinator } from '../common/ingestion-coordinator.service.js';
-import type { MplusArchiveService } from './mplus-archive.service.js';
+import { YIELDED_TO_HIGHER_PRIORITY, type MplusArchiveService } from './mplus-archive.service.js';
 import { MplusArchiveScheduler } from './mplus-archive.scheduler.js';
 
 /**
@@ -14,7 +14,7 @@ import { MplusArchiveScheduler } from './mplus-archive.scheduler.js';
  * live pass subscribes first and is already active when the archive checks. So
  * the gates are pinned here, where nothing else can stand in for them.
  */
-function schedulerWith(coordinator: IngestionCoordinator) {
+function schedulerWith(coordinator: IngestionCoordinator, waitForIdleMs?: number) {
   const archiveBacklog = vi.fn().mockResolvedValue(null);
   const archive = { isRunning: false, archiveBacklog } as unknown as MplusArchiveService;
   const registry = {
@@ -25,6 +25,7 @@ function schedulerWith(coordinator: IngestionCoordinator) {
   const env: Record<string, unknown> = {
     MPLUS_ARCHIVE_ENABLED: true,
     MPLUS_ARCHIVE_CHECK_INTERVAL_MS: 3_600_000,
+    ARCHIVE_WAIT_FOR_IDLE_MS: waitForIdleMs,
   };
   const config = { get: (key: string) => env[key] } as unknown as ConfigService<never, true>;
 
@@ -94,5 +95,69 @@ describe('MplusArchiveScheduler', () => {
 
       expect(archiveBacklog, 'the PvP archive is still running').not.toHaveBeenCalled();
     });
+  });
+
+  /** A tick's result, as the service returns it */
+  const tickResult = (pending: number, stoppedEarly: string | null) =>
+    ({ catalogue: null, seasons: [], pending, stoppedEarly }) as unknown as Awaited<
+      ReturnType<MplusArchiveService['archiveBacklog']>
+    >;
+
+  it('waits out a job that starts as the tick begins, and archives in the same tick', async () => {
+    // Production, 2026-12-22 to 24: the sweep's end starts the tick and enrichment's
+    // after-sweep run at once; the tick found enrichment running and gave up every hour.
+    const coordinator = new IngestionCoordinator();
+    coordinator.markEnrichmentDisabled();
+    const { scheduler, archiveBacklog } = schedulerWith(coordinator, 60_000);
+    active = scheduler;
+
+    let release!: () => void;
+    archiveBacklog
+      .mockImplementationOnce(async () => {
+        void coordinator.duringEnrichment(() => new Promise<void>((done) => (release = done)));
+        setTimeout(() => release(), 10);
+        return tickResult(20, YIELDED_TO_HIGHER_PRIORITY[0]);
+      })
+      .mockResolvedValueOnce(tickResult(0, null));
+
+    await coordinator.duringSweep(async () => {});
+    await coordinator.duringMplus(async () => {});
+    await scheduler.whenSettled();
+
+    expect(archiveBacklog).toHaveBeenCalledTimes(2);
+  });
+
+  it('goes on after a season interrupted mid-way, once the job above it ends', async () => {
+    const coordinator = new IngestionCoordinator();
+    coordinator.markEnrichmentDisabled();
+    const { scheduler, archiveBacklog } = schedulerWith(coordinator, 60_000);
+    active = scheduler;
+
+    archiveBacklog
+      .mockResolvedValueOnce(tickResult(5, YIELDED_TO_HIGHER_PRIORITY[1]))
+      .mockResolvedValueOnce(tickResult(0, null));
+
+    await coordinator.duringSweep(async () => {});
+    await coordinator.duringMplus(async () => {});
+    await scheduler.whenSettled();
+
+    expect(archiveBacklog).toHaveBeenCalledTimes(2);
+  });
+
+  it('ends its turn when the budget, not a job, stopped it', async () => {
+    const coordinator = new IngestionCoordinator();
+    coordinator.markEnrichmentDisabled();
+    const { scheduler, archiveBacklog } = schedulerWith(coordinator, 60_000);
+    active = scheduler;
+
+    archiveBacklog.mockResolvedValue(
+      tickResult(5, "the archive's share of the Raider.io budget is spent"),
+    );
+
+    await coordinator.duringSweep(async () => {});
+    await coordinator.duringMplus(async () => {});
+    await scheduler.whenSettled();
+
+    expect(archiveBacklog).toHaveBeenCalledTimes(1);
   });
 });

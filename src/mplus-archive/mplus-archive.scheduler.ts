@@ -8,7 +8,7 @@ import { RunKind } from '../common/logging/run-kind.js';
 import { PendingWork } from '../common/pending-work.js';
 import { errorStack } from '../common/utils/errors.js';
 import type { Env } from '../config/env.schema.js';
-import { MplusArchiveService } from './mplus-archive.service.js';
+import { MplusArchiveService, YIELDED_TO_HIGHER_PRIORITY } from './mplus-archive.service.js';
 
 const INTERVAL_NAME = RunKind.MplusArchive;
 
@@ -88,22 +88,44 @@ export class MplusArchiveScheduler implements OnApplicationBootstrap, OnModuleDe
     this.running = true;
 
     try {
-      // Waited for, not skipped: the hourly tick lands on the hourly sweep every
-      // time, and the warm-up tick on the PvP archive's, so a tick that skipped
-      // while anything above ran would never archive anything. Bounded, so a
-      // job that never ends costs one tick.
-      const idle = await this.coordinator.waitFor(
-        () => !this.coordinator.isAboveMplusArchiveActive,
-        this.waitForIdleMs,
-      );
-      if (!idle) {
-        this.logger.debug(
-          'Another job is still running; the Mythic+ archive waits for the next tick',
-        );
-        return;
-      }
+      // A tick ends by the next one at the latest, so ticks never stack.
+      const deadline = Date.now() + this.intervalMs;
 
-      await this.archive.archiveBacklog();
+      for (;;) {
+        // Waited for, not skipped: the hourly tick lands on the hourly sweep every
+        // time, and the warm-up tick on the PvP archive's, so a tick that skipped
+        // while anything above ran would never archive anything. Bounded, so a
+        // job that never ends costs one tick.
+        const idle = await this.coordinator.waitFor(
+          () => !this.coordinator.isAboveMplusArchiveActive,
+          Math.min(this.waitForIdleMs, Math.max(0, deadline - Date.now())),
+        );
+        if (!idle) {
+          this.logger.debug(
+            'Another job is still running; the Mythic+ archive waits for the next tick',
+          );
+          return;
+        }
+
+        const result = await this.archive.archiveBacklog();
+
+        // Yielded to a higher-priority job: wait for it and go on, in this tick.
+        // The sweep's end starts enrichment's after-sweep run in the same moment
+        // as this tick, so a tick that gave up there gave up every hour: the
+        // archive ran once in two days of production (2026-12-22 to 24), and
+        // the finished seasons' titles, which are read when a season is
+        // archived, never arrived.
+        if (
+          !result ||
+          result.pending === 0 ||
+          !(YIELDED_TO_HIGHER_PRIORITY as readonly (string | null)[]).includes(
+            result.stoppedEarly,
+          ) ||
+          Date.now() >= deadline
+        ) {
+          return;
+        }
+      }
     } catch (error) {
       this.logger.error('Mythic+ archiving failed', errorStack(error));
     } finally {

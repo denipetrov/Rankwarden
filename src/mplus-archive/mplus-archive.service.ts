@@ -53,6 +53,15 @@ export interface MplusSeasonArchiveResult {
   reason: string | null;
 }
 
+/**
+ * Why a tick stopped for a higher-priority job, before or during a season. The scheduler
+ * waits for that job to end and goes on; any other reason (the budget) ends its turn.
+ */
+export const YIELDED_TO_HIGHER_PRIORITY = [
+  'a higher-priority job is running',
+  'a higher-priority job started mid-season',
+] as const;
+
 export interface MplusArchiveTickResult {
   catalogue: CatalogueRefresh;
   seasons: MplusSeasonArchiveResult[];
@@ -180,7 +189,7 @@ export class MplusArchiveService {
 
     for (;;) {
       if (this.coordinator.isAboveMplusArchiveActive) {
-        stoppedEarly = 'a higher-priority job is running';
+        stoppedEarly = YIELDED_TO_HIGHER_PRIORITY[0];
         break;
       }
 
@@ -438,7 +447,7 @@ export class MplusArchiveService {
       );
 
       if (this.coordinator.isAboveMplusArchiveActive) {
-        return { kind: 'yielded', reason: 'a higher-priority job started mid-season' };
+        return { kind: 'yielded', reason: YIELDED_TO_HIGHER_PRIORITY[1] };
       }
       if (!room) {
         return { kind: 'yielded', reason: "the archive's share of the Raider.io budget is spent" };
