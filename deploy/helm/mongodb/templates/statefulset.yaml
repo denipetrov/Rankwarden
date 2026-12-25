@@ -88,9 +88,14 @@ spec:
               command: [mongosh, --quiet, --eval, "db.adminCommand('ping').ok"]
             periodSeconds: 10
             timeoutSeconds: 5
+          # Liveness only asks whether mongod still accepts connections. A
+          # mongosh ping starts a whole Node.js process, which on a node the
+          # hourly sweep keeps at 100% CPU took over 10 s four times running
+          # and had a healthy mongod restarted mid-sweep (25 Dec 2026, 04:00).
+          # Readiness keeps the real ping: being briefly unready is harmless.
           livenessProbe:
-            exec:
-              command: [mongosh, --quiet, --eval, "db.adminCommand('ping').ok"]
+            tcpSocket:
+              port: mongodb
             periodSeconds: 30
             timeoutSeconds: 10
             failureThreshold: 4

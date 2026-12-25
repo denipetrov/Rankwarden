@@ -470,6 +470,14 @@ export class CharacterRepository {
   /**
    * Clears a bracket result this sweep did not refresh — the character fell off
    * that ladder. Both the payload and its mirrored rating go.
+   *
+   * `ratings.<bracket>` is always written and removed with `brackets.<bracket>`,
+   * so asking for it narrows the scan to that ladder's characters through
+   * `bracket_ratings`. Without it the only usable index was the identity one's
+   * `seasonId, region` prefix: every sweep read a whole region once per ladder
+   * (332 times, ~9 s each in production on 25 Dec 2026), which held MongoDB at
+   * 1.8 cores for the length of the sweep. The hint keeps the planner from
+   * racing its way back to the identity index.
    */
   async pruneBracket(
     seasonId: number,
@@ -478,8 +486,14 @@ export class CharacterRepository {
     before: Date,
   ): Promise<number> {
     const dropped = await this.collection.updateMany(
-      { seasonId, region, [`brackets.${bracket}.fetchedAt`]: { $lt: before } },
+      {
+        seasonId,
+        region,
+        [`ratings.${bracket}`]: { $exists: true },
+        [`brackets.${bracket}.fetchedAt`]: { $lt: before },
+      },
       { $unset: { [`brackets.${bracket}`]: '', [`ratings.${bracket}`]: '' } },
+      { hint: 'bracket_ratings' },
     );
 
     return dropped.modifiedCount;
