@@ -28,7 +28,11 @@ storage:
 
 resources:
   requests:
-    cpu: 250m
+    # The hourly sweep keeps mongod at ~1.8 cores for 4–5 minutes (25 Dec
+    # 2026); at 250m the scheduler packed Farseer and Soulseeker onto its node,
+    # and all three starved. 750m keeps that room free and still fits a
+    # 1900m node beside the DaemonSets and one replica of each app.
+    cpu: 750m
     # What it really uses with the cache below, so the scheduler and the
     # autoscaler see the truth. With a 1 GB cache it reached 1.7Gi on the first
     # production fill (22 Dec 2026), its node at 91%: requests of 1Gi had hidden it.
