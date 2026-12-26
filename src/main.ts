@@ -3,13 +3,16 @@ import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { logLevelsFor } from '@denipetrov/spirit-link/logging';
 
 import { AppModule } from './app.module.js';
+import { configureApp } from './configure-app.js';
 import type { Env } from './config/env.schema.js';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
+  configureApp(app);
   const config = app.get(ConfigService<Env, true>);
 
   const level = config.get('LOG_LEVEL', { infer: true });

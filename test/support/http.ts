@@ -33,6 +33,25 @@ export async function postJson<T = unknown>(
   });
 }
 
+export async function putJson<T = unknown>(
+  baseUrl: string,
+  path: string,
+  body: unknown,
+): Promise<JsonResponse<T>> {
+  return request<T>(baseUrl, path, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteJson<T = unknown>(
+  baseUrl: string,
+  path: string,
+): Promise<JsonResponse<T>> {
+  return request<T>(baseUrl, path, { method: 'DELETE' });
+}
+
 async function request<T>(
   baseUrl: string,
   path: string,

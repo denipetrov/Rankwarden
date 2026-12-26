@@ -5,6 +5,7 @@ import {
   ALL_COLLECTIONS,
   ARCHIVE_ENTRIES_COLLECTION,
   CHARACTERS_COLLECTION,
+  LFG_LISTINGS_COLLECTION,
   MPLUS_SPEC_REPRESENTATION_COLLECTION,
   QUOTA_WINDOWS_COLLECTION,
 } from '../src/database/collections.js';
@@ -117,6 +118,31 @@ describe('database schema', () => {
 
       await collection.dropIndex('character_identity');
       await schema.apply();
+    });
+
+    it('a TTL index without its expiry, and one expiring at another age', async () => {
+      // Without the option the index removes nothing; listings would pile up.
+      const collection = db.collection(LFG_LISTINGS_COLLECTION);
+      await collection.dropIndex('lfg_expiry');
+      await collection.createIndex({ expiresAt: 1 }, { name: 'lfg_expiry' });
+
+      expect(await schema.verify()).toEqual([
+        `index "lfg_expiry" on "${LFG_LISTINGS_COLLECTION}" has expireAfterSeconds unset, declared 0`,
+      ]);
+
+      await collection.dropIndex('lfg_expiry');
+      await collection.createIndex(
+        { expiresAt: 1 },
+        { name: 'lfg_expiry', expireAfterSeconds: 60 },
+      );
+
+      expect(await schema.verify()).toEqual([
+        `index "lfg_expiry" on "${LFG_LISTINGS_COLLECTION}" has expireAfterSeconds 60, declared 0`,
+      ]);
+
+      await collection.dropIndex('lfg_expiry');
+      await schema.apply();
+      expect(await schema.verify()).toEqual([]);
     });
 
     it('a missing collection', async () => {

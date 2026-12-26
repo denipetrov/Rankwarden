@@ -119,6 +119,15 @@ export const HIDDEN_ENTRIES_COLLECTION = 'hidden_entries';
  */
 export const ACCOUNT_LINKS_COLLECTION = 'account_links';
 
+// ---------------------------------------------------------- Looking for group
+
+/**
+ * Soulseeker's Looking for group listings, written only through
+ * `/lfg/listings` and read by Soulseeker directly. Each ends at `expiresAt`,
+ * when its TTL index removes it.
+ */
+export const LFG_LISTINGS_COLLECTION = 'lfg_listings';
+
 // ----------------------------------------------------------------------- News
 
 /** The latest Blizzard posts from the forums' Blue Tracker, at most 500. */
@@ -157,5 +166,6 @@ export const ALL_COLLECTIONS: readonly string[] = [
   QUOTA_WINDOWS_COLLECTION,
   HIDDEN_ENTRIES_COLLECTION,
   ACCOUNT_LINKS_COLLECTION,
+  LFG_LISTINGS_COLLECTION,
   FORUM_POSTS_COLLECTION,
 ];

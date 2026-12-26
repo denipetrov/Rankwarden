@@ -21,6 +21,7 @@ import { MplusModule } from './mplus/mplus.module.js';
 import { MplusArchiveModule } from './mplus-archive/mplus-archive.module.js';
 import { RepresentationModule } from './representation/representation.module.js';
 import { SyncModule } from './sync/sync.module.js';
+import { LfgModule } from './lfg/lfg.module.js';
 import { HealthModule } from './health/health.module.js';
 import { AdminModule } from './admin/admin.module.js';
 
@@ -47,6 +48,7 @@ import { AdminModule } from './admin/admin.module.js';
     GearModule,
     RaidRewardsModule,
     SyncModule,
+    LfgModule,
     HealthModule,
     AdminModule,
   ],

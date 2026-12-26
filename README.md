@@ -119,6 +119,7 @@ All data lives in one MongoDB database, `rankwarden`, in 30 collections:
 | News              | `forum_posts`                                                                                 |
 | Mounts and gear   | `mounts`, `gear`                                                                              |
 | Internal          | `quota_windows`, `hidden_entries`, `account_links`                                            |
+| Looking for group | `lfg_listings` (Soulseeker's listings, stored for it; each removed when it ends)             |
 
 A few things to know before reading it:
 
@@ -170,6 +171,7 @@ The service listens on port 3000. None of the endpoints are public in production
 | `POST /mplus/characters/sync`     | Merge runs and profile into a tracked Mythic+ character                             |
 | `POST /hidden`                    | Hide or show a player (PvP and Mythic+, by region, realm and name) or a guild (by id) |
 | `POST /accounts/characters`       | Replace the characters linked to one player account (sent by Soulseeker after a login) |
+| `POST /lfg/listings`, `PUT /lfg/listings/:id`, `DELETE /lfg/listings/:id` | Store, replace (if still at the version Soulseeker read) or remove a Looking for group listing |
 | `POST /admin/<job>`               | Run one cycle of a job now. Development only: every admin route answers 404 in production |
 
 The sync endpoints never create characters, and answer 409 while the job that owns those
