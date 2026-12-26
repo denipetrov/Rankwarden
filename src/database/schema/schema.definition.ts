@@ -39,6 +39,7 @@ import { ACCOUNT_LINKS_INDEXES } from '../../account-link/account-link.indexes.j
 import { GEAR_INDEXES } from '../../gear/gear.indexes.js';
 import { MOUNTS_INDEXES } from '../../mounts/mounts.indexes.js';
 import { FORUM_POSTS_INDEXES } from '../../news/news.indexes.js';
+import { LFG_LISTINGS_INDEXES } from '../../lfg/lfg.indexes.js';
 import {
   ARCHIVE_BRACKETS_COLLECTION,
   ARCHIVE_ENTRIES_COLLECTION,
@@ -59,6 +60,7 @@ import {
   QUOTA_WINDOWS_COLLECTION,
   HIDDEN_ENTRIES_COLLECTION,
   ACCOUNT_LINKS_COLLECTION,
+  LFG_LISTINGS_COLLECTION,
   FORUM_POSTS_COLLECTION,
   MOUNTS_COLLECTION,
   GEAR_COLLECTION,
@@ -141,5 +143,6 @@ export const DATABASE_SCHEMA: readonly CollectionSchema[] = [
   { collection: QUOTA_WINDOWS_COLLECTION, indexes: [] },
   { collection: HIDDEN_ENTRIES_COLLECTION, indexes: HIDDEN_ENTRIES_INDEXES },
   { collection: ACCOUNT_LINKS_COLLECTION, indexes: ACCOUNT_LINKS_INDEXES },
+  { collection: LFG_LISTINGS_COLLECTION, indexes: LFG_LISTINGS_INDEXES },
   { collection: FORUM_POSTS_COLLECTION, indexes: FORUM_POSTS_INDEXES },
 ];

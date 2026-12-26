@@ -1,5 +1,6 @@
 import type { INestApplication, LoggerService } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { expect } from 'vitest';
 
 import {
@@ -7,6 +8,7 @@ import {
   type BlizzardTokenProvider,
 } from '../../src/blizzard/auth/token-provider.js';
 import { BlizzardHttpService } from '../../src/blizzard/http/blizzard-http.service.js';
+import { configureApp } from '../../src/configure-app.js';
 import { RaiderIoHttpService } from '../../src/raiderio/http/raiderio-http.service.js';
 import { REPRESENTATION_CUTOFFS } from '../../src/representation/representation.constants.js';
 import { assertTestDatabase, testDbName, testMongoUri } from './database.js';
@@ -232,7 +234,8 @@ export async function bootTestApp(
   const { RaiderIoBudget } = await import('../../src/common/quota/raiderio-budget.service.js');
   raiderIo.budget = moduleRef.get(RaiderIoBudget);
 
-  const app = moduleRef.createNestApplication();
+  const app = moduleRef.createNestApplication<NestExpressApplication>();
+  configureApp(app);
   // Runs onModuleInit (indexes) and onApplicationBootstrap (schedulers).
   await app.init();
 

@@ -153,7 +153,7 @@ export class SchemaService {
  */
 function describeDifference(
   declared: IndexDescription,
-  actual: { key: unknown; unique?: boolean },
+  actual: { key: unknown; unique?: boolean; expireAfterSeconds?: number },
 ): string | null {
   const declaredKey = JSON.stringify(declared.key);
   const actualKey = JSON.stringify(actual.key);
@@ -162,6 +162,14 @@ function describeDifference(
 
   if (Boolean(declared.unique) !== Boolean(actual.unique)) {
     return declared.unique ? 'is not unique, declared unique' : 'is unique, declared non-unique';
+  }
+
+  // A TTL index without its option removes nothing; one with a stray option
+  // deletes documents. Either is a different index, under the same name.
+  if (declared.expireAfterSeconds !== actual.expireAfterSeconds) {
+    return declared.expireAfterSeconds === undefined
+      ? `expires documents after ${actual.expireAfterSeconds} s, declared without expiry`
+      : `has expireAfterSeconds ${actual.expireAfterSeconds ?? 'unset'}, declared ${declared.expireAfterSeconds}`;
   }
 
   return null;

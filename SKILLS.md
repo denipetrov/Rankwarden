@@ -283,6 +283,8 @@ src/
                                 character and guild write consults
   account-link/                 POST /accounts/characters, and AccountLinkRegistry: which
                                 characters belong to which player account (§5.19)
+  lfg/                          POST, PUT, DELETE /lfg/listings: Soulseeker's Looking for
+                                group listings in lfg_listings (§5.20)
   news/                         the Blue Tracker feed into forum_posts: ForumApi (public
                                 Discourse endpoint, no quota), NewsService, NewsScheduler
   health/                       GET /health, /health/ready, /health/seasons
@@ -2419,6 +2421,31 @@ Soulseeker's `src/docs/rankwarden-account-link.md`.
 - **Not carried**: the `*_ratings` rows and the archives. Invariant **I35** holds every
   stored value to the list.
 
+### 5.20 Looking for group — `lfg_listings`
+
+Soulseeker's Looking for group listings, one document per listing. Soulseeker writes them
+through `/lfg/listings` (§7), as its database user is read-only, and reads the collection
+directly. The contract is Soulseeker's `docs/rankwarden-lfg-listings.md`.
+
+- **Rankwarden stores and guards; it applies no LFG rule.** Capacity, the per-account
+  limits, who may post, ask, approve or see what, and hidden players are all Soulseeker's.
+  No Rankwarden job reads or writes the collection.
+- **Stored as sent**, nested times included (ISO strings), except four fields Rankwarden
+  owns: `_id` (the body's `listing.id`, 12 `[A-Za-z0-9_-]`); `version` (1 on insert, +1 on
+  every replace); `createdAt`, `updatedAt`, `expiresAt` as BSON dates; `requesterIds`, the
+  distinct `accountId`s of `pending`, `approved` and `rejected`, recomputed on every write.
+  `accountId`s are the opaque ids of §5.19, never a Battle.net id.
+- **Indexes**, named in Soulseeker's `hint`s, so part of the contract: `lfg_newest`
+  (`createdAt: -1`), `lfg_type_newest` (`type, createdAt: -1`), `lfg_owner`
+  (`owner.accountId, expiresAt`), `lfg_requester` (`requesterIds, expiresAt`), and
+  `lfg_expiry` (`expiresAt`, TTL `expireAfterSeconds: 0`). Schema verification compares
+  `expireAfterSeconds` too.
+- **A listing ends at `expiresAt`.** The TTL monitor runs about once a minute, so every
+  lookup and write here, and every read in Soulseeker, filters on `expiresAt > now`.
+- **Size**: thousands of documents (at most 30 days, 5 per account), usually 2–20 KB; a full
+  guild post about 60 KB, hence the 1 MB JSON body limit (`src/configure-app.ts`; Express's
+  default is 100 KB).
+
 ## 6. Blizzard API surface
 
 All calls go through `BlizzardHttpService`: one shared got instance, bearer auth injected
@@ -2780,6 +2807,43 @@ character of the Battle.net account after a login, at most once per account per 
 - The schema is Soulseeker's `account-characters.dto.ts`, copied: a 400 means they drifted.
 - **Never a 404**; an empty list is valid and unlinks the whole account.
 - **Idempotent**, and not blocked by a running job.
+
+**No authentication**, exactly as above.
+
+### `POST /lfg/listings`, `PUT /lfg/listings/:id`, `DELETE /lfg/listings/:id`
+
+Soulseeker's Looking for group listings (§5.20). One attempt each: Soulseeker does not
+retry, and shows any failure as "try again".
+
+```http
+POST /lfg/listings          { "listing": { "id": "Xq3k9PzA0bLm", "type": "pvp", … } }
+→ 200 { "listing": { "id": "Xq3k9PzA0bLm", "version": 1, …as sent, ISO times… } }
+
+PUT /lfg/listings/Xq3k9PzA0bLm   { "version": 1, "listing": { …the whole listing as it should now be… } }
+→ 200 { "listing": { …, "version": 2 } }
+→ 412 { "message": "The listing has changed", "version": 2 }
+
+DELETE /lfg/listings/Xq3k9PzA0bLm
+→ 200 { "deleted": true }
+```
+
+| Status | `POST` | `PUT` | `DELETE` |
+| ------ | ------ | ----- | -------- |
+| 200 | stored at version 1 | replaced, at version + 1 | removed |
+| 400 | invalid body, or `expiresAt` not in the future | as `POST`, or `listing.id` differs from the path, or `type`, `region`, `createdAt` or `owner.accountId` changed | – |
+| 404 | – | no live listing (none, or `expiresAt` passed) | no live listing |
+| 409 | id already taken | – | – |
+| 412 | – | the stored version is no longer the one sent | – |
+
+- **The schema is Soulseeker's `lfg-listing.dto.ts`, copied** into `src/lfg/dto/`. A body
+  that fails it, an id mismatch or a changed fixed field is logged at `error` (the two have
+  drifted); an end already past at `warn`.
+- **`PUT` is one atomic `replaceOne`** filtered on `_id`, the version sent and
+  `expiresAt > now`, never a read-compare-write. When it matches nothing the listing is
+  looked up again: still live is 412 with its version (Soulseeker re-reads and retries, up
+  to 5 times), gone is 404. Two replaces at one version: exactly one wins.
+- `expiresAt` may move later or earlier on a `PUT`; the TTL and index entries follow the
+  document.
 
 **No authentication**, exactly as above.
 
