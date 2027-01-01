@@ -63,11 +63,15 @@ fi
 doctl kubernetes cluster kubeconfig save "$CLUSTER"
 
 # DOKS does not ship metrics-server, and without it the HPAs of Soulseeker and
-# Farseer read CPU as <unknown> and never scale.
+# Farseer read CPU as <unknown> and never scale. Its requests are cut from the
+# chart's 100m / 200 Mi to what it uses (4m / 34 Mi, 2027-01-01): the two nodes
+# are packed by requests, and it reserved six times what it needs.
 helm upgrade --install metrics-server metrics-server \
   --repo https://kubernetes-sigs.github.io/metrics-server/ \
   --version "$METRICS_SERVER_CHART" \
   --namespace kube-system \
+  --set resources.requests.cpu=20m \
+  --set resources.requests.memory=64Mi \
   --wait
 
 # `rankwarden` holds the service and its database. `soulseeker` is where the
