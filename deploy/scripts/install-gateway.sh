@@ -52,6 +52,8 @@ kubectl create namespace envoy-gateway-system --dry-run=client -o yaml | kubectl
 echo
 
 echo "==> Envoy Gateway (controller)"
+# The controller's requests are cut from the chart's 100m / 256 Mi (it uses
+# 4m / 67 Mi, 2027-01-01): the two nodes are packed by requests.
 # GatewayNamespace mode: each Gateway's Envoy pods and load balancer Service
 # are created in the Gateway's own namespace, so the applications'
 # NetworkPolicies can admit them by namespace (`gateway`).
@@ -60,6 +62,8 @@ helm upgrade --install eg oci://docker.io/envoyproxy/gateway-helm \
   --namespace envoy-gateway-system \
   --skip-crds \
   --set config.envoyGateway.provider.kubernetes.deploy.type=GatewayNamespace \
+  --set deployment.envoyGateway.resources.requests.cpu=25m \
+  --set deployment.envoyGateway.resources.requests.memory=128Mi \
   --wait --timeout 10m
 echo
 
